@@ -7,16 +7,16 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
-      --bg: #0f1116;
-      --card: #191d26;
-      --row: #12151c;
+      --bg: #0e1015;
+      --card: #181c24;
+      --row: #11141b;
       --text: #f3f4f6;
       --muted: #9ca3af;
       --warn: #f59e0b;
       --alert: #ef4444;
       --ok: #10b981;
       --pedido: #2563eb;
-      --border: #2b3240;
+      --border: #28303d;
     }
     * { box-sizing: border-box; }
     body {
@@ -26,8 +26,8 @@
       color: var(--text);
       padding: 14px;
     }
-    h1 { font-size: 1.2rem; margin: 0 0 4px; }
-    .sub { color: var(--muted); font-size: 0.88rem; margin: 0 0 12px; }
+    h1 { font-size: 1.18rem; margin: 0 0 4px; }
+    .sub { color: var(--muted); font-size: 0.86rem; margin: 0 0 12px; }
     .panel {
       background: var(--card);
       border: 1px solid var(--border);
@@ -35,20 +35,36 @@
       padding: 12px;
       margin-bottom: 12px;
     }
-    input[type="file"] {
+    input[type="file"], input[type="text"] {
       width: 100%;
-      padding: 9px;
+      padding: 9px 10px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--row);
       color: var(--text);
+      font-size: 0.9rem;
+    }
+    .extra-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    button {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: none;
+      background: var(--warn);
+      color: #111827;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
     }
     .status {
       margin-top: 8px;
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       color: var(--muted);
     }
-    .alert-box {
+    .alert-card {
       background: var(--card);
       border-left: 5px solid var(--alert);
       border-top: 1px solid var(--border);
@@ -58,28 +74,25 @@
       padding: 12px;
       margin-bottom: 12px;
     }
-    .alert-box.variant-warn {
-      border-left-color: var(--warn);
-    }
-    .alert-head {
-      font-weight: 700;
-      font-size: 0.98rem;
+    .alert-title {
+      font-weight: 800;
+      font-size: 0.96rem;
+      color: #fcd34d;
       margin-bottom: 8px;
-      color: #fde68a;
     }
-    .item-line {
+    .line-box {
       background: var(--row);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 9px 10px;
       margin-bottom: 7px;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
     }
     .tag {
       display: inline-block;
       padding: 2px 8px;
       border-radius: 999px;
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       font-weight: 700;
       margin-right: 5px;
       margin-bottom: 4px;
@@ -88,6 +101,7 @@
     .tag-pzas { background: var(--ok); color: #05261c; }
     .tag-sku { background: #374151; color: #f9fafb; }
     .tag-ruta { background: #7c2d12; color: #ffedd5; }
+    .tag-origen { background: #312e81; color: #e0e7ff; }
     .hit {
       background: #f59e0b;
       color: #111827;
@@ -95,41 +109,50 @@
       padding: 0 4px;
       border-radius: 4px;
     }
-    .empty-msg {
+    .empty {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 14px;
       color: var(--muted);
-      font-size: 0.92rem;
     }
   </style>
 </head>
 <body>
   <h1>Alertas de Variantes</h1>
-  <p class="sub">Solo resalta productos con variantes distintas o palabras clave especiales.</p>
+  <p class="sub">Solo marca cuando hay variantes o palabras clave distintas (ej. mostaza, arrachera de búfalo/res, hogaza/molde).</p>
 
   <div class="panel">
     <input type="file" id="pdfInput" accept="application/pdf" />
-    <div id="status" class="status">Sube un PDF para revisar únicamente variantes y palabras clave.</div>
+    <div class="extra-row">
+      <input type="text" id="customWord" placeholder="Agregar palabra clave extra (ej. búfalo, hogaza, mostaza)..." />
+      <button type="button" id="addWordBtn">+ Agregar</button>
+    </div>
+    <div id="status" class="status">Sube tu PDF diario para detectar variantes diferentes.</div>
   </div>
 
-  <div id="alertsContainer"></div>
+  <div id="alerts"></div>
 
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc =
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-    const BASE_FAMILIES = [
-      "milanesa", "higado", "pan", "pechuga", "molida",
-      "queso", "leche", "huevo", "tortilla", "caldo", "trucha", "hamburguesa"
+    // Productos base que suelen tener varias versiones o cortes
+    const BASE_PRODUCTS = [
+      "milanesa", "arrachera", "higado", "pan", "pechuga", "molida",
+      "queso", "leche", "huevo", "tortilla", "caldo", "trucha",
+      "hamburguesa", "chambarete", "bistec", "costilla", "alitas", "pierna"
     ];
 
-    const SPECIAL_MODIFIERS = [
-      "mostaza", "enchilada", "hogaza", "molde", "sourdough",
-      "rebanado", "sin hueso", "con hueso", "deshuesada", "marinado",
-      "al pastor", "entomatado", "orgánico", "organico", "libre pastoreo"
+    // Palabras que indican una variante/sabor/presentación/origen específico
+    let VARIANT_WORDS = [
+      "mostaza", "enchilada", "hogaza", "molde", "sourdough", "rebanado",
+      "sin hueso", "con hueso", "deshuesada", "marinado", "al pastor",
+      "entomatado", "bufalo", "res", "cerdo", "pavo", "pollo", "ternera",
+      "organico", "organica", "libre pastoreo", "integral", "ajo", "chipotle"
     ];
+
+    let lastEntries = [];
 
     function norm(s) {
       return (s || "")
@@ -138,21 +161,25 @@
         .toLowerCase();
     }
 
-    function escapeRegex(s) {
+    function escapeReg(s) {
       return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     }
 
-    function highlightTerms(text, terms) {
+    function highlight(text, terms) {
       let out = text;
-      for (const term of terms) {
-        if (!term) continue;
-        const re = new RegExp(`(${escapeRegex(term)})`, "gi");
-        out = out.replace(re, `<span class="hit">$1</span>`);
+      for (const t of terms) {
+        if (!t) continue;
+        const nTerm = norm(t);
+        // Resalta coincidencia ignorando acentos de forma simple
+        out = out.replace(new RegExp(`(${escapeReg(t)})`, "gi"), `<span class="hit">$1</span>`);
+        if (nTerm !== t.toLowerCase()) {
+          out = out.replace(new RegExp(`(${escapeReg(nTerm)})`, "gi"), `<span class="hit">$1</span>`);
+        }
       }
       return out;
     }
 
-    async function extractLines(file) {
+    async function readPdfLines(file) {
       const buf = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
       const lines = [];
@@ -160,129 +187,156 @@
       for (let p = 1; p <= pdf.numPages; p++) {
         const page = await pdf.getPage(p);
         const content = await page.getTextContent();
-        const byY = new Map();
+        const rows = new Map();
 
-        for (const it of content.items) {
-          const y = Math.round(it.transform[5]);
-          const x = it.transform[4];
-          if (!byY.has(y)) byY.set(y, []);
-          byY.get(y).push({ x, str: it.str.trim() });
+        for (const item of content.items) {
+          const y = Math.round(item.transform[5]);
+          const x = item.transform[4];
+          if (!rows.has(y)) rows.set(y, []);
+          rows.get(y).push({ x, str: item.str.trim() });
         }
 
-        const ys = Array.from(byY.keys()).sort((a, b) => b - a);
+        const ys = Array.from(rows.keys()).sort((a, b) => b - a);
         for (const y of ys) {
-          const line = byY
+          const txt = rows
             .get(y)
             .sort((a, b) => a.x - b.x)
             .map(o => o.str)
             .filter(Boolean)
             .join(" ");
-          if (line) lines.push(line);
+          if (txt) lines.push({ page: p, text: txt });
         }
       }
       return lines;
     }
 
-    function parseEntries(lines) {
+    function extractQty(line, sku) {
+      // Busca el número que aparece justo antes del nombre del producto o proveedor
+      const beforeSku = line.split(sku)[0] || line;
+      const areaMatch = beforeSku.match(/\b(?:CONGELADO|FRIO|FRÍO|SECO|FRESCO)\s+(\d+(?:\.\d+)?)\b/i);
+      if (areaMatch) return areaMatch[1];
+
+      const nums = [...beforeSku.matchAll(/\b(\d+(?:\.\d+)?)\b/g)].map(m => m[1]);
+      // En hojas de recolección "A 14 3 2 CONGELADO 4 Milanesa...", el último número antes del producto suele ser la cantidad
+      if (nums.length) return nums[nums.length - 1];
+      return "1";
+    }
+
+    function parseLines(lines) {
       const entries = [];
-      let pedido = "";
+      let mode = "general"; // "recoleccion" o "pedido"
       let ruta = "";
+      let pedidoNum = "";
       let folio = "";
-      let cliente = "";
 
-      for (const line of lines) {
-        const mPedido = line.match(/(?:^|\s)#(\d{1,3})(?:\s|$)/);
-        const mRuta = line.match(/\bRUTA\s*(\d+)\b/i);
-        const mFolio = line.match(/#(DMN\d+)/i);
-        const mSku = line.match(/\b([A-Z]{2,4}\d{4,6})\b/);
-
-        if (mPedido && !mFolio && line.length < 25) {
-          pedido = "#" + mPedido[1];
-        }
-        if (mRuta) {
-          ruta = "RUTA " + mRuta[1];
-        }
-        if (mFolio) {
-          folio = "#" + mFolio[1].toUpperCase();
-        }
-        if (
-          !mSku &&
-          !mPedido &&
-          !mRuta &&
-          !mFolio &&
-          !/^(CONGELADO|FRIO|FRÍO|SECO|FRESCO|Teléfono:|10:30|14:00|\d{2}\/\d{2}\/\d{4})/i.test(line) &&
-          line.length > 3 &&
-          line.length < 45
-        ) {
-          cliente = line;
+      for (const { text } of lines) {
+        const recMatch = text.match(/RECOLECCION\s+POR\s+RUTA:\s*(\d+)/i);
+        if (recMatch) {
+          mode = "recoleccion";
+          ruta = "Ruta " + recMatch[1];
+          pedidoNum = "";
+          folio = "";
+          continue;
         }
 
-        if (mSku) {
-          const mQty = line.match(/\b(\d+(?:\.\d+)?)\b/);
+        const rutaMatch = text.match(/\bRUTA\s*(\d+)\b/i);
+        if (rutaMatch) {
+          ruta = "Ruta " + rutaMatch[1];
+        }
+
+        const pedidoMatch = text.match(/(?:^|\s)#(\d{1,3})(?:\s|$)/);
+        const dmnMatch = text.match(/#(DMN\d+)/i);
+
+        if (pedidoMatch && !dmnMatch && text.length <= 20) {
+          mode = "pedido";
+          pedidoNum = "#" + pedidoMatch[1];
+        }
+
+        if (dmnMatch) {
+          mode = "pedido";
+          folio = "#" + dmnMatch[1].toUpperCase();
+        }
+
+        const skuMatch = text.match(/\b([A-Z]{2,4}\d{4,6})\b/);
+        if (skuMatch) {
+          const sku = skuMatch[1].toUpperCase();
+          const qty = extractQty(text, sku);
           entries.push({
-            pedido: pedido || "Pedido ?",
+            mode,
             ruta,
+            pedidoNum,
             folio,
-            cliente,
-            qty: mQty ? mQty[1] : "1",
-            sku: mSku[1].toUpperCase(),
-            text: line
+            qty,
+            sku,
+            text
           });
         }
       }
       return entries;
     }
 
-    function buildAlerts(entries) {
+    function detectAlerts(entries) {
       const alerts = [];
+      const usedKeys = new Set();
 
-      // 1. Detectar variantes múltiples por familia base (ej. milanesa, pan, higado)
-      for (const fam of BASE_FAMILIES) {
-        const famNorm = norm(fam);
-        const matches = entries.filter(e => norm(e.text).includes(famNorm));
-        if (!matches.length) continue;
+      // 1. Familias base que tienen variantes distintas o modificadores específicos
+      for (const base of BASE_PRODUCTS) {
+        const bNorm = norm(base);
+        const matches = entries.filter(e => norm(e.text).includes(bNorm));
+        if (matches.length < 1) continue;
 
-        const distinctVariants = new Set(
-          matches.map(m => `${m.sku}|${norm(m.text).replace(/[^a-z0-9\s]/g, "").trim()}`)
-        );
-        const hasSpecial = matches.some(m =>
-          SPECIAL_MODIFIERS.some(mod => norm(m.text).includes(norm(mod)))
-        );
+        const distinctSkus = new Set(matches.map(m => m.sku));
+        const foundMods = [];
 
-        if (distinctVariants.size > 1 || hasSpecial) {
-          const foundMods = [];
-          for (const m of matches) {
-            for (const mod of SPECIAL_MODIFIERS) {
-              if (norm(m.text).includes(norm(mod)) && !foundMods.includes(mod)) {
-                foundMods.push(mod);
-              }
+        for (const m of matches) {
+          const mNorm = norm(m.text);
+          for (const vw of VARIANT_WORDS) {
+            const vwNorm = norm(vw);
+            if (vwNorm !== bNorm && mNorm.includes(vwNorm) && !foundMods.includes(vw)) {
+              foundMods.push(vw);
             }
           }
+        }
 
-          const titleDetail = foundMods.length
-            ? `Detecté ${fam} con variante especial (${foundMods.join(", ")})`
-            : `Detecté ${distinctVariants.size} variantes distintas de ${fam}`;
-
-          alerts.push({
-            title: titleDetail,
-            terms: [fam, ...foundMods],
-            items: matches
+        // Solo alerta si hay más de 1 SKU diferente o si tiene palabras de variante (ej. mostaza, búfalo, hogaza)
+        if (distinctSkus.size > 1 || foundMods.length > 0) {
+          // Si hay modificadores específicos, priorizamos las líneas que traen variante o que cambian de SKU
+          const alertLines = matches.filter(m => {
+            const mNorm = norm(m.text);
+            const hasMod = VARIANT_WORDS.some(vw => norm(vw) !== bNorm && mNorm.includes(norm(vw)));
+            return hasMod || distinctSkus.size > 1;
           });
+
+          if (alertLines.length) {
+            const msg = foundMods.length
+              ? `Alerta ${base}: detecté variante (${foundMods.join(", ")})`
+              : `Alerta ${base}: hay ${distinctSkus.size} variantes/SKUs distintos`;
+
+            alerts.push({
+              title: msg,
+              terms: [base, ...foundMods],
+              items: alertLines
+            });
+
+            for (const al of alertLines) {
+              usedKeys.add(`${base}|${al.sku}|${al.pedidoNum}|${al.folio}|${al.text}`);
+            }
+          }
         }
       }
 
-      // 2. Detectar modificadores especiales fuera de las familias base
-      const coveredSkus = new Set(alerts.flatMap(a => a.items.map(i => i.sku + i.pedido)));
-      for (const mod of SPECIAL_MODIFIERS) {
-        const modNorm = norm(mod);
-        const extraMatches = entries.filter(
-          e => norm(e.text).includes(modNorm) && !coveredSkus.has(e.sku + e.pedido)
-        );
-        if (extraMatches.length) {
+      // 2. Palabras clave extra agregadas por el usuario que no hayan salido ya
+      for (const vw of VARIANT_WORDS) {
+        const vwNorm = norm(vw);
+        const extra = entries.filter(e => {
+          const already = [...usedKeys].some(k => k.endsWith(`|${e.sku}|${e.pedidoNum}|${e.folio}|${e.text}`));
+          return !already && norm(e.text).includes(vwNorm);
+        });
+        if (extra.length) {
           alerts.push({
-            title: `Palabra clave detectada: "${mod}"`,
-            terms: [mod],
-            items: extraMatches
+            title: `Detecté "${vw}"`,
+            terms: [vw],
+            items: extra
           });
         }
       }
@@ -290,26 +344,41 @@
       return alerts;
     }
 
-    function renderAlerts(alerts) {
-      const container = document.getElementById("alertsContainer");
+    function render() {
+      const alerts = detectAlerts(lastEntries);
+      const container = document.getElementById("alerts");
+
+      if (!lastEntries.length) {
+        container.innerHTML = "";
+        return;
+      }
+
       if (!alerts.length) {
-        container.innerHTML = `<div class="empty-msg">No se detectaron variantes conflictivas ni palabras clave especiales en este PDF.</div>`;
+        container.innerHTML = `<div class="empty">No hubo variantes distintas ni palabras clave de alerta en este archivo.</div>`;
         return;
       }
 
       container.innerHTML = alerts.map(al => `
-        <div class="alert-box">
-          <div class="alert-head">⚠️ ${al.title}</div>
-          ${al.items.map(it => `
-            <div class="item-line">
-              <span class="tag tag-pedido">${it.pedido}</span>
-              ${it.ruta ? `<span class="tag tag-ruta">${it.ruta}</span>` : ""}
-              <span class="tag tag-pzas">${it.qty} pza(s)</span>
-              <span class="tag tag-sku">${it.sku}</span>
-              ${it.folio ? `<span class="tag tag-sku">${it.folio}</span>` : ""}
-              <div style="margin-top:5px;">${highlightTerms(it.text, al.terms)}</div>
-            </div>
-          `).join("")}
+        <div class="alert-card">
+          <div class="alert-title">⚠️ ${al.title}</div>
+          ${al.items.map(it => {
+            const pedidoLabel = it.pedidoNum
+              ? `Pedido ${it.pedidoNum}`
+              : (it.folio ? `Folio ${it.folio}` : "Sin # pedido");
+            const origenLabel = it.mode === "recoleccion" ? "Recolección" : "Pedido cliente";
+
+            return `
+              <div class="line-box">
+                <span class="tag tag-pedido">${pedidoLabel}</span>
+                ${it.ruta ? `<span class="tag tag-ruta">${it.ruta}</span>` : ""}
+                <span class="tag tag-pzas">${it.qty} pza(s)</span>
+                <span class="tag tag-sku">${it.sku}</span>
+                ${it.folio && it.pedidoNum ? `<span class="tag tag-sku">${it.folio}</span>` : ""}
+                <span class="tag tag-origen">${origenLabel}</span>
+                <div style="margin-top:6px;">${highlight(it.text, al.terms)}</div>
+              </div>
+            `;
+          }).join("")}
         </div>
       `).join("");
     }
@@ -317,13 +386,24 @@
     document.getElementById("pdfInput").addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      document.getElementById("status").textContent = "Analizando alertas del PDF...";
-      const lines = await extractLines(file);
-      const entries = parseEntries(lines);
-      const alerts = buildAlerts(entries);
+      document.getElementById("status").textContent = "Revisando variantes del PDF...";
+      const lines = await readPdfLines(file);
+      lastEntries = parseLines(lines);
+      const alerts = detectAlerts(lastEntries);
       document.getElementById("status").textContent =
-        `Listo: ${alerts.length} alerta(s) de variantes/palabras clave en ${entries.length} renglones de producto.`;
-      renderAlerts(alerts);
+        `Listo: ${alerts.length} alerta(s) puntuales detectadas.`;
+      render();
+    });
+
+    document.getElementById("addWordBtn").addEventListener("click", () => {
+      const input = document.getElementById("customWord");
+      const val = input.value.trim();
+      if (!val) return;
+      if (!VARIANT_WORDS.some(w => norm(w) === norm(val))) {
+        VARIANT_WORDS.push(val);
+      }
+      input.value = "";
+      render();
     });
   </script>
 </body>
