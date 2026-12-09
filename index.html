@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verificador de Variantes - Almacén</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --bg: #111318;
+      --card: #1b1f27;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #f59e0b;
+      --danger: #ef4444;
+      --ok: #10b981;
+      --border: #2d3340;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    h1 { font-size: 1.25rem; margin: 0 0 6px; }
+    p.sub { color: var(--muted); margin: 0 0 16px; font-size: 0.9rem; }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    input[type="file"], input[type="search"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #111318;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .grid-search {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    @media (min-width: 640px) {
+      .grid-search { grid-template-columns: 1fr 1fr; }
+    }
+    .alert-card {
+      background: var(--card);
+      border-left: 5px solid var(--accent);
+      border-top: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .alert-title {
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      font-size: 0.95rem;
+      margin-bottom: 8px;
+    }
+    .variant-row {
+      background: #12151b;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .badge-pedido { background: #1d4ed8; color: #fff; }
+    .badge-cant { background: var(--ok); color: #06281e; }
+    .badge-sku { background: #374151; color: #e5e7eb; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <h1>Verificador de Variantes y Pedidos</h1>
+  <p class="sub">Sube el PDF diario para detectar productos parecidos, pedidos y piezas exactas.</p>
+
+  <div class="panel">
+    <label for="pdfInput"><strong>1. Selecciona el PDF del día:</strong></label><br /><br />
+    <input type="file" id="pdfInput" accept="application/pdf" />
+    <div id="status" class="muted" style="margin-top:8px;">Esperando archivo PDF...</div>
+
+    <div class="grid-search">
+      <input type="search" id="searchProduct" placeholder="Buscar por palabra (ej. milanesa, mostaza, hígado, pan)..." />
+      <input type="search" id="searchOrder" placeholder="Filtrar por # de pedido o SKU (ej. #29, DMN02606)..." />
+    </div>
+  </div>
+
+  <div id="results"></div>
+
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+    const KEYWORDS = [
+      "milanesa", "higado", "hígado", "pechuga", "molida",
+      "pan", "tortilla", "tortillas", "kombucha", "queso",
+      "leche", "caldo", "huevo", "trucha", "pollo", "res", "cerdo", "pavo"
+    ];
+
+    let parsedItems = [];
+
+    function normalizeText(str) {
+      return (str || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+    }
+
+    async function extractPdfLines(file) {
+      const buffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+      const lines = [];
+
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        const rowMap = new Map();
+
+        for (const item of content.items) {
+          const y = Math.round(item.transform[5]);
+          const x = item.transform[4];
+          if (!rowMap.has(y)) rowMap.set(y, []);
+          rowMap.get(y).push({ x, text: item.str.trim() });
+        }
+
+        const sortedYs = Array.from(rowMap.keys()).sort((a, b) => b - a);
+        for (const y of sortedYs) {
+          const rowText = rowMap
+            .get(y)
+            .sort((a, b) => a.x - b.x)
+            .map(t => t.text)
+            .filter(Boolean)
+            .join(" ");
+          if (rowText) lines.push({ page: p, text: rowText });
+        }
+      }
+      return lines;
+    }
+
+    function parseOrders(lines) {
+      const items = [];
+      let currentPedido = "Sin pedido";
+      let currentCliente = "";
+      let currentRuta = "";
+
+      for (const { text } of lines) {
+        const pedidoMatch = text.match(/(?:^|\s)#(\d{1,3})(?:\s|$)/);
+        const dmnMatch = text.match(/#(DMN\d+)/i);
+        const rutaMatch = text.match(/\bRUTA\s*(\d+)\b/i);
+
+        if (pedidoMatch && !dmnMatch && text.length < 45) {
+          currentPedido = "#" + pedidoMatch[1];
+        }
+        if (rutaMatch) {
+          currentRuta = "Ruta " + rutaMatch[1];
+        }
+        if (dmnMatch) {
+          currentCliente = text.replace(/#DMN\d+.*/i, "").trim();
+        }
+
+        const skuMatch = text.match(/\b([A-Z]{2,4}\d{4,6})\b/);
+        const areaMatch = text.match(/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i);
+        const qtyMatch = text.match(/\b(\d+(?:\.\d+)?)\s+(?:[A-ZÁÉÍÓÚÑ]+\s+){1,6}(?:[A-Z]{2,4}\d{4,6})\b/);
+
+        if (skuMatch) {
+          const qty = qtyMatch ? qtyMatch[1] : "1";
+          const area = areaMatch ? areaMatch[1].toUpperCase() : "GENERAL";
+          items.push({
+            pedido: currentPedido,
+            cliente: currentCliente,
+            ruta: currentRuta,
+            area,
+            qty,
+            sku: skuMatch[1].toUpperCase(),
+            raw: text
+          });
+        }
+      }
+      return items;
+    }
+
+    function render() {
+      const prodFilter = normalizeText(document.getElementById("searchProduct").value);
+      const orderFilter = normalizeText(document.getElementById("searchOrder").value);
+      const container = document.getElementById("results");
+
+      if (!parsedItems.length) {
+        container.innerHTML = "";
+        return;
+      }
+
+      const filtered = parsedItems.filter(item => {
+        const hay = normalizeText(`${item.pedido} ${item.cliente} ${item.sku} ${item.raw}`);
+        const matchProd = !prodFilter || hay.includes(prodFilter);
+        const matchOrder = !orderFilter || hay.includes(orderFilter);
+        return matchProd && matchOrder;
+      });
+
+      const groups = new Map();
+      for (const item of filtered) {
+        const normRaw = normalizeText(item.raw);
+        const matchedKeys = KEYWORDS.filter(k => normRaw.includes(normalizeText(k)));
+        const keysToUse = prodFilter ? [prodFilter] : (matchedKeys.length ? matchedKeys : ["otros productos"]);
+
+        for (const key of keysToUse) {
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(item);
+        }
+      }
+
+      let html = `<p class="muted">Coincidencias encontradas: <strong>${filtered.length}</strong> líneas de pedido</p>`;
+
+      for (const [key, list] of groups.entries()) {
+        const uniqueSkus = new Set(list.map(x => x.sku));
+        const isConfusing = uniqueSkus.size > 1 || prodFilter.length > 0;
+
+        html += `
+          <div class="alert-card">
+            <div class="alert-title">
+              ${key} — ${list.length} registro(s) ${isConfusing ? "⚠️ REVISAR VARIANTES" : ""}
+            </div>
+            ${list.map(x => `
+              <div class="variant-row">
+                <span class="badge badge-pedido">Pedido ${x.pedido}</span>
+                <span class="badge badge-cant">${x.qty} pza(s)</span>
+                <span class="badge badge-sku">${x.sku}</span>
+                <span class="muted">${x.area} ${x.ruta ? "· " + x.ruta : ""}</span>
+                <div style="margin-top:6px;">${x.raw}</div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
+
+      container.innerHTML = html || `<div class="panel">No hubo coincidencias con ese filtro.</div>`;
+    }
+
+    document.getElementById("pdfInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      document.getElementById("status").textContent = "Leyendo PDF, por favor espera...";
+      const lines = await extractPdfLines(file);
+      parsedItems = parseOrders(lines);
+      document.getElementById("status").textContent =
+        `Listo: se analizaron ${lines.length} líneas y se detectaron ${parsedItems.length} productos con SKU.`;
+      render();
+    });
+
+    document.getElementById("searchProduct").addEventListener("input", render);
+    document.getElementById("searchOrder").addEventListener("input", render);
+  </script>
+</body>
+</html>
