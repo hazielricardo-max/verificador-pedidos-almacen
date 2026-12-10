@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Control de Incidencias - Almacén</title>
+  <title>Verificador Visual - Congelado, Frío y Seco</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
@@ -24,10 +24,10 @@
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 14px;
+      padding: 12px;
     }
-    h1 { font-size: 1.18rem; margin: 0 0 4px; }
-    .sub { color: var(--muted); font-size: 0.85rem; margin: 0 0 12px; }
+    h1 { font-size: 1.15rem; margin: 0 0 4px; }
+    .sub { color: var(--muted); font-size: 0.82rem; margin: 0 0 10px; }
     .panel {
       background: var(--card);
       border: 1px solid var(--border);
@@ -35,38 +35,55 @@
       padding: 12px;
       margin-bottom: 12px;
     }
-    input[type="file"] {
+    .grid-inputs {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .file-box label {
+      display: block;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    input[type="file"], input[type="search"] {
       width: 100%;
-      padding: 9px;
+      padding: 8px 10px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--item);
       color: var(--text);
+      font-size: 0.86rem;
     }
-    .filters {
+    .tabs, .filters {
       display: flex;
       gap: 6px;
       margin-top: 10px;
       flex-wrap: wrap;
     }
-    .filter-btn {
+    .btn-chip {
       background: var(--item);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 6px 11px;
-      font-size: 0.82rem;
+      padding: 7px 10px;
+      font-size: 0.8rem;
       font-weight: 700;
       cursor: pointer;
     }
-    .filter-btn.active {
+    .btn-chip.active {
       background: var(--blue);
       border-color: var(--blue);
       color: #fff;
     }
+    .btn-chip.tab-alert.active {
+      background: #b91c1c;
+      border-color: #b91c1c;
+    }
     .status {
       margin-top: 8px;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       color: var(--muted);
     }
     .rule-card {
@@ -82,100 +99,155 @@
     .rule-card.warn { border-left-color: var(--warn); }
     .rule-header {
       font-weight: 800;
-      font-size: 0.96rem;
+      font-size: 0.95rem;
       color: #fcd34d;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
     }
     .rule-why {
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       color: #fca5a5;
       margin-bottom: 10px;
     }
-    .hit-row {
+    .prod-card {
       background: var(--item);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       padding: 10px;
       margin-bottom: 8px;
-      transition: opacity 0.2s;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
     }
-    .hit-row.checked {
+    .prod-card.checked {
       opacity: 0.45;
       border-color: var(--ok);
     }
+    .prod-img {
+      width: 72px;
+      height: 72px;
+      object-fit: cover;
+      border-radius: 8px;
+      background: #1f2937;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .prod-img-placeholder {
+      width: 72px;
+      height: 72px;
+      border-radius: 8px;
+      background: #1f2937;
+      border: 1px dashed var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      color: var(--muted);
+      text-align: center;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+    .prod-body { flex: 1; min-width: 0; }
     .row-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       flex-wrap: wrap;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
     .badges {
       display: flex;
       flex-wrap: wrap;
-      gap: 5px;
+      gap: 4px;
       align-items: center;
     }
     .badge {
-      padding: 3px 8px;
+      padding: 2px 7px;
       border-radius: 999px;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       font-weight: 800;
     }
-    .b-pedido { background: var(--blue); color: #fff; font-size: 0.82rem; }
-    .b-pzas { background: var(--ok); color: #042419; font-size: 0.82rem; }
+    .b-pedido { background: var(--blue); color: #fff; }
+    .b-pzas { background: var(--ok); color: #042419; }
     .b-ruta { background: #7c2d12; color: #ffedd5; }
+    .b-area { background: #1e3a8a; color: #dbeafe; }
     .b-sku { background: #374151; color: #f3f4f6; }
     .cliente-line {
-      font-size: 0.82rem;
+      font-size: 0.78rem;
       color: var(--muted);
-      margin-bottom: 4px;
+      margin-bottom: 3px;
     }
     .prod-line {
-      font-size: 0.92rem;
-      line-height: 1.35;
+      font-size: 0.88rem;
+      line-height: 1.32;
+      word-break: break-word;
     }
     .hl {
       background: #f59e0b;
       color: #111827;
       font-weight: 800;
-      padding: 0 4px;
-      border-radius: 4px;
+      padding: 0 3px;
+      border-radius: 3px;
     }
     .chk-label {
       display: flex;
       align-items: center;
-      gap: 5px;
-      font-size: 0.8rem;
+      gap: 4px;
+      font-size: 0.78rem;
       color: var(--ok);
       font-weight: 700;
       cursor: pointer;
     }
-    .chk-label input { width: 17px; height: 17px; accent-color: var(--ok); }
+    .chk-label input { width: 16px; height: 16px; accent-color: var(--ok); }
     .empty {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 14px;
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: 0.88rem;
     }
   </style>
 </head>
 <body>
-  <h1>Control de Incidencias Críticas</h1>
-  <p class="sub">Detecta solo puntos donde hubo errores reales: variantes, sabores, presentaciones y proveedores.</p>
+  <h1>Verificador Visual de Pedidos</h1>
+  <p class="sub">Solo CONGELADO, FRÍO y SECO · Sin FRESCO ni Ruta Lacustre.</p>
 
   <div class="panel">
-    <input type="file" id="pdfInput" accept="application/pdf" />
-    <div class="filters" id="rutaFilters">
-      <button class="filter-btn active" data-ruta="ALL">Todas las rutas</button>
-      <button class="filter-btn" data-ruta="1">Ruta 1</button>
-      <button class="filter-btn" data-ruta="2">Ruta 2</button>
-      <button class="filter-btn" data-ruta="3">Ruta 3</button>
+    <div class="grid-inputs">
+      <div class="file-box">
+        <label for="csvInput">1. Catálogo CSV de Shopify (se guarda en el equipo)</label>
+        <input type="file" id="csvInput" accept=".csv,text/csv" />
+      </div>
+      <div class="file-box">
+        <label for="pdfInput">2. Diario de Pedidos en PDF</label>
+        <input type="file" id="pdfInput" accept="application/pdf" />
+      </div>
+      <div class="file-box">
+        <input type="search" id="searchInput" placeholder="Buscar por #pedido, folio, SKU, cliente o producto..." />
+      </div>
     </div>
-    <div id="status" class="status">Sube el PDF diario para revisar los pedidos críticos.</div>
+
+    <div class="tabs" id="viewTabs">
+      <button class="btn-chip tab-alert active" data-tab="alerts">⚠️ Alertas Críticas</button>
+      <button class="btn-chip" data-tab="all">📋 Lista Completa</button>
+    </div>
+
+    <div class="filters" id="areaFilters">
+      <button class="btn-chip active" data-area="ALLOWED">Congelado + Frío + Seco</button>
+      <button class="btn-chip" data-area="CONGELADO">Congelado</button>
+      <button class="btn-chip" data-area="FRIO">Frío</button>
+      <button class="btn-chip" data-area="SECO">Seco</button>
+    </div>
+
+    <div class="filters" id="rutaFilters">
+      <button class="btn-chip active" data-ruta="ALL">Todas las rutas</button>
+      <button class="btn-chip" data-ruta="1">Ruta 1</button>
+      <button class="btn-chip" data-ruta="2">Ruta 2</button>
+      <button class="btn-chip" data-ruta="3">Ruta 3</button>
+    </div>
+
+    <div id="status" class="status">Cargando catálogo guardado...</div>
   </div>
 
   <div id="output"></div>
@@ -184,7 +256,8 @@
     pdfjsLib.GlobalWorkerOptions.workerSrc =
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-    // Reglas basadas en el Registro Anual de Incidencias (62 casos reales)
+    const STORAGE_KEY = "shopify_sku_catalog_v1";
+
     const INCIDENCE_RULES = [
       {
         id: "milanesa_sabor",
@@ -197,7 +270,7 @@
       {
         id: "pan_tipo",
         title: "Tipo de Pan (Hogaza / Molde / Pita / Hamburguesa)",
-        why: "3 incidencias reales (DMN67471, DMN70386, DMN72735): se confundió hogaza con molde o pita.",
+        why: "Incidencias reales (DMN67471, DMN70386, DMN72735): confusión entre hogaza, molde y pita.",
         level: "danger",
         match: (t) => /\bpan\b/.test(t) && (t.includes("hogaza") || t.includes("molde") || t.includes("pita") || t.includes("hamburguesa") || t.includes("campesino")),
         highlights: ["pan", "hogaza", "molde", "pita", "hamburguesa", "campesino"]
@@ -208,23 +281,23 @@
         why: "Incidencia real (DMN64899): se pidió hígado de pollo y se envió de res.",
         level: "danger",
         match: (t) => t.includes("higado"),
-        highlights: ["higado", "hígado", "pollo", "res", "corazon", "corazón", "rebanado"]
+        highlights: ["higado", "hígado", "pollo", "res", "rebanado"]
       },
       {
         id: "molida_tipo",
         title: "Carne Molida: Verificar especie y tipo (95/5, Cordero, Cerdo, Pavo)",
-        why: "2 incidencias reales (DMN66371, DMN69935): confusión entre molida premium/regular y cordero/cerdo.",
+        why: "Incidencias reales (DMN66371, DMN69935): confusión entre molida premium/regular y cordero/cerdo.",
         level: "danger",
         match: (t) => t.includes("molida"),
-        highlights: ["molida", "95/5", "premium", "cordero", "cerdo", "pavo", "ternera", "pollo", "res", "higado"]
+        highlights: ["molida", "95/5", "premium", "cordero", "cerdo", "pavo", "ternera", "pollo", "res"]
       },
       {
         id: "yogurt_kefir",
         title: "Yogurt / Kéfir: Verificar Oveja vs. Vaca y Proveedor/Sabor",
-        why: "3 incidencias reales (DMN65614, DMN67782, DMN71004): oveja vs. vaca, La Factoría vs. Villa de Patos, y botellas infladas.",
+        why: "Incidencias reales (DMN65614, DMN67782, DMN71004): oveja vs. vaca, La Factoría vs. Villa de Patos, y botellas infladas.",
         level: "warn",
         match: (t) => t.includes("yogurt") || t.includes("yogur") || t.includes("kefir"),
-        highlights: ["yogurt", "yogur", "kefir", "kéfir", "oveja", "vaca", "mango", "coco", "factoria", "factoría", "villa de patos"]
+        highlights: ["yogurt", "yogur", "kefir", "kéfir", "oveja", "vaca", "mango", "coco", "factoria", "villa de patos"]
       },
       {
         id: "tallow_crema",
@@ -237,14 +310,14 @@
       {
         id: "chicharron_tocino",
         title: "Chicharrón / Tocino: Revisar Proveedor (Rancho Risueño vs. SABIO / La Comandanta)",
-        why: "2 incidencias reales (DMN68744, DMN71272): se cruzó producto de Rancho Risueño con otro proveedor.",
+        why: "Incidencias reales (DMN68744, DMN71272): cruce de proveedor en chicharrón y tocino.",
         level: "warn",
         match: (t) => t.includes("chicharron") || t.includes("tocino"),
         highlights: ["chicharrón", "chicharron", "tocino", "risueño", "sabio", "comandanta", "serrano"]
       },
       {
         id: "caldo_huesos",
-        title: "Caldo de huesos vs. Huesos de res (no confundir líquido con hueso crudo)",
+        title: "Caldo de huesos vs. Huesos de res",
         why: "Incidencia real (DMN67070): se enviaron huesos de res en lugar de caldo.",
         level: "warn",
         match: (t) => t.includes("huesos de res") || t.includes("caldo de huesos de res"),
@@ -252,7 +325,7 @@
       },
       {
         id: "biogar_limpieza",
-        title: "Biogar / Limpieza: Lavatrastes vs. Detergente y Litros (500ml vs. 5L)",
+        title: "Biogar / Limpieza: Lavatrastes vs. Detergente y Litros",
         why: "Incidencia real (DMN67540): se envió detergente en lugar de lavatrastes.",
         level: "warn",
         match: (t) => t.includes("biogar") || t.includes("lavatrastes") || t.includes("detergente"),
@@ -268,7 +341,7 @@
       },
       {
         id: "kombucha_sabor",
-        title: "Kombucha: Revisar sabor exacto (Original, Menta, Jengibre, Fresa, Jamaica, Rosa)",
+        title: "Kombucha: Revisar sabor exacto",
         why: "Incidencia real (DMN65758): se pidió sabor original y se entregó de menta.",
         level: "warn",
         match: (t) => t.includes("kombucha"),
@@ -284,8 +357,12 @@
       }
     ];
 
+    let skuCatalog = {};
     let allOrderItems = [];
     let selectedRuta = "ALL";
+    let selectedArea = "ALLOWED";
+    let activeTab = "alerts";
+    let searchQuery = "";
     let checkedSet = new Set();
 
     function norm(s) {
@@ -303,10 +380,117 @@
       let out = text;
       for (const term of terms) {
         if (!term) continue;
-        const re = new RegExp(`(${escapeReg(term)})`, "gi");
-        out = out.replace(re, `<span class="hl">$1</span>`);
+        out = out.replace(new RegExp(`(${escapeReg(term)})`, "gi"), `<span class="hl">$1</span>`);
       }
       return out;
+    }
+
+    function detectArea(line) {
+      const n = norm(line);
+      if (/\bfresco\b/.test(n)) return "FRESCO";
+      if (/\bcongelado\b/.test(n)) return "CONGELADO";
+      if (/\bfrio\b/.test(n)) return "FRIO";
+      if (/\bseco\b/.test(n)) return "SECO";
+      return "";
+    }
+
+    function isLacustre(text) {
+      return /\blacustre\b/i.test(norm(text));
+    }
+
+    function parseCsvRows(text) {
+      const rows = [];
+      let row = [];
+      let field = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ",") {
+            row.push(field);
+            field = "";
+          } else if (ch === "\n" || (ch === "\r" && next === "\n")) {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = "";
+            if (ch === "\r") i++;
+          } else {
+            field += ch;
+          }
+        }
+      }
+      if (field.length || row.length) {
+        row.push(field);
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    function buildCatalogFromCsv(csvText) {
+      const rows = parseCsvRows(csvText);
+      if (!rows.length) return {};
+      const headers = rows[0].map(h => h.trim());
+      const idxHandle = headers.indexOf("Handle");
+      const idxTitle = headers.indexOf("Title");
+      const idxSku = headers.indexOf("Variant SKU");
+      const idxImg = headers.indexOf("Image Src");
+
+      const handleFallbackImg = {};
+      for (let r = 1; r < rows.length; r++) {
+        const cols = rows[r];
+        const handle = idxHandle >= 0 ? (cols[idxHandle] || "").trim() : "";
+        const img = idxImg >= 0 ? (cols[idxImg] || "").trim() : "";
+        if (handle && img.startsWith("http") && !handleFallbackImg[handle]) {
+          handleFallbackImg[handle] = img;
+        }
+      }
+
+      const map = {};
+      for (let r = 1; r < rows.length; r++) {
+        const cols = rows[r];
+        const sku = idxSku >= 0 ? (cols[idxSku] || "").trim().toUpperCase() : "";
+        if (!sku) continue;
+        const handle = idxHandle >= 0 ? (cols[idxHandle] || "").trim() : "";
+        const title = idxTitle >= 0 ? (cols[idxTitle] || "").trim() : "";
+        const directImg = idxImg >= 0 ? (cols[idxImg] || "").trim() : "";
+        const img = directImg.startsWith("http") ? directImg : (handleFallbackImg[handle] || "");
+        if (!map[sku]) {
+          map[sku] = { title, img };
+        }
+      }
+      return map;
+    }
+
+    function loadSavedCatalog() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          skuCatalog = JSON.parse(raw);
+          const count = Object.keys(skuCatalog).length;
+          const withImg = Object.values(skuCatalog).filter(x => x.img).length;
+          document.getElementById("status").textContent =
+            `Catálogo activo: ${count} SKUs (${withImg} con foto). Sube tu PDF diario.`;
+        } else {
+          document.getElementById("status").textContent =
+            "Sube el CSV de Shopify para cargar las fotos de los SKUs y luego tu PDF diario.";
+        }
+      } catch (_) {
+        skuCatalog = {};
+      }
     }
 
     async function extractOrderItems(file) {
@@ -318,7 +502,6 @@
         const page = await pdf.getPage(p);
         const content = await page.getTextContent();
 
-        // Agrupamos por línea visual Y
         const rowMap = new Map();
         for (const it of content.items) {
           const y = Math.round(it.transform[5]);
@@ -333,16 +516,16 @@
         ).filter(Boolean);
 
         const fullPageText = pageLines.join(" | ");
-
-        // Ignoramos páginas que NO son fichas de pedido individual (ej. Orden de Abasto, Recolección por Ruta, Hoja de Ruta)
         const dmnMatch = fullPageText.match(/#(DMN\d{4,7})/i);
         if (!dmnMatch) continue;
+
+        // Omitir cualquier ficha o ruta que sea Lacustre
+        if (isLacustre(fullPageText)) continue;
 
         const folio = "#" + dmnMatch[1].toUpperCase();
         const rutaMatch = fullPageText.match(/\bRUTA\s*(\d+)\b/i);
         const ruta = rutaMatch ? rutaMatch[1] : "";
 
-        // Buscar número de pedido (#1 .. #32) en las primeras líneas o junto a RUTA
         let pedidoNum = "";
         for (const l of pageLines.slice(0, 8)) {
           const m1 = l.match(/(?:^|\s)#(\d{1,3})(?:\s|$)/);
@@ -351,12 +534,11 @@
           if (m2) { pedidoNum = "#" + m2[1]; break; }
         }
 
-        // Buscar nombre del cliente (línea cercana al encabezado sin palabras técnicas)
         let cliente = "";
         for (const l of pageLines.slice(0, 8)) {
           if (
             !l.includes("#") &&
-            !/\b(RUTA|Teléfono|CONGELADO|FRIO|FRÍO|SECO|FRESCO|\d{2}:\d{2}|\d{2}\/\d{2}\/\d{4}|C\.P\.)\b/i.test(l) &&
+            !/\b(RUTA|LACUSTRE|Teléfono|CONGELADO|FRIO|FRÍO|SECO|FRESCO|\d{2}:\d{2}|\d{2}\/\d{2}\/\d{4}|C\.P\.)\b/i.test(l) &&
             l.length >= 4 &&
             l.length <= 45
           ) {
@@ -365,34 +547,78 @@
           }
         }
 
-        // Extraer cada línea de producto con SKU dentro de la ficha del pedido
         for (const l of pageLines) {
+          if (isLacustre(l)) continue;
+
           const skuMatch = l.match(/\b([A-Z]{2,4}\d{4,6})\b/);
           if (!skuMatch) continue;
           const sku = skuMatch[1].toUpperCase();
           if ("#" + sku === folio) continue;
 
-          // Extraer cantidad exacta antes del producto
+          const area = detectArea(l);
+          // Solo conservamos CONGELADO, FRIO o SECO (omitimos FRESCO)
+          if (!["CONGELADO", "FRIO", "SECO"].includes(area)) continue;
+
           let qty = "1";
           const beforeSku = l.split(sku)[0];
-          const areaQty = beforeSku.match(/\b(?:CONGELADO|FRIO|FRÍO|SECO|FRESCO)\s+(\d+)\b/i);
-          const startQty = beforeSku.match(/^(\d+)\s+(?:CONGELADO|FRIO|FRÍO|SECO|FRESCO|[A-ZÁÉÍÓÚÑ]+)/i);
+          const areaQty = beforeSku.match(/\b(?:CONGELADO|FRIO|FRÍO|SECO)\s+(\d+)\b/i);
+          const startQty = beforeSku.match(/^(\d+)\s+(?:CONGELADO|FRIO|FRÍO|SECO|[A-ZÁÉÍÓÚÑ]+)/i);
           if (areaQty) qty = areaQty[1];
           else if (startQty) qty = startQty[1];
 
+          const catInfo = skuCatalog[sku] || {};
           items.push({
             id: `${folio}_${sku}_${items.length}`,
             pedidoNum: pedidoNum || "Pedido",
             folio,
             ruta,
+            area,
             cliente,
             qty,
             sku,
+            img: catInfo.img || "",
+            catTitle: catInfo.title || "",
             text: l
           });
         }
       }
       return items;
+    }
+
+    function matchesSearch(it) {
+      if (!searchQuery.trim()) return true;
+      const q = norm(searchQuery);
+      return norm(`${it.pedidoNum} ${it.folio} ${it.sku} ${it.area} ${it.cliente} ${it.text} ${it.catTitle}`).includes(q);
+    }
+
+    function renderItemCard(it, highlights = []) {
+      const isChecked = checkedSet.has(it.id);
+      const imgHtml = it.img
+        ? `<img class="prod-img" src="${it.img}" alt="${it.sku}" loading="lazy" onerror="this.outerHTML='<div class=\\'prod-img-placeholder\\'>Sin foto</div>'" />`
+        : `<div class="prod-img-placeholder">Sin foto</div>`;
+
+      return `
+        <div class="prod-card ${isChecked ? "checked" : ""}" id="row_${it.id}">
+          ${imgHtml}
+          <div class="prod-body">
+            <div class="row-top">
+              <div class="badges">
+                <span class="badge b-pedido">${it.pedidoNum} (${it.folio})</span>
+                <span class="badge b-pzas">${it.qty} pza(s)</span>
+                <span class="badge b-area">${it.area}</span>
+                ${it.ruta ? `<span class="badge b-ruta">Ruta ${it.ruta}</span>` : ""}
+                <span class="badge b-sku">${it.sku}</span>
+              </div>
+              <label class="chk-label">
+                <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleCheck('${it.id}')" />
+                Listo
+              </label>
+            </div>
+            ${it.cliente ? `<div class="cliente-line">Cliente: <strong>${it.cliente}</strong></div>` : ""}
+            <div class="prod-line">${applyHighlights(it.text, highlights)}</div>
+          </div>
+        </div>
+      `;
     }
 
     function render() {
@@ -402,33 +628,29 @@
         return;
       }
 
-      const filteredByRuta = selectedRuta === "ALL"
-        ? allOrderItems
-        : allOrderItems.filter(x => x.ruta === selectedRuta);
+      const filtered = allOrderItems.filter(x => {
+        const rutaOk = selectedRuta === "ALL" || x.ruta === selectedRuta;
+        const areaOk = selectedArea === "ALLOWED"
+          ? ["CONGELADO", "FRIO", "SECO"].includes(x.area)
+          : x.area === selectedArea;
+        return rutaOk && areaOk && matchesSearch(x);
+      });
 
-      // Agrupar también productos base que aparezcan con múltiples SKUs distintos en el día (ej. Arrachera de res vs búfalo)
-      const dynamicMultiSku = [];
-      const watchFamilies = ["arrachera", "bistec", "pechuga", "chambarete", "queso", "leche", "tortilla", "salchicha"];
-      for (const fam of watchFamilies) {
-        const matches = filteredByRuta.filter(it => norm(it.text).includes(fam));
-        const skus = new Set(matches.map(m => m.sku));
-        if (skus.size > 1) {
-          dynamicMultiSku.push({
-            id: "dyn_" + fam,
-            title: `Varias versiones de "${fam.toUpperCase()}" (${skus.size} SKUs distintos en esta ruta)`,
-            why: "Hay más de una presentación o proveedor para este producto hoy; verifica el SKU antes de empacar.",
-            level: "warn",
-            items: matches,
-            highlights: [fam, "res", "búfalo", "bufalo", "pollo", "cerdo", "pavo", "ternera", "hueso", "deshuesada"]
-          });
+      if (activeTab === "all") {
+        document.getElementById("status").textContent =
+          `Lista (${selectedArea === "ALLOWED" ? "Congelado/Frío/Seco" : selectedArea}): ${filtered.length} producto(s) en ${new Set(filtered.map(x => x.folio)).size} pedido(s).`;
+
+        if (!filtered.length) {
+          out.innerHTML = `<div class="empty">No hay productos de Congelado, Frío o Seco para este filtro.</div>`;
+          return;
         }
+        out.innerHTML = filtered.map(it => renderItemCard(it, [])).join("");
+        return;
       }
 
       const activeGroups = [];
-
-      // 1. Evaluar reglas fijas del historial de incidencias
       for (const rule of INCIDENCE_RULES) {
-        const hits = filteredByRuta.filter(it => rule.match(norm(it.text)));
+        const hits = filtered.filter(it => rule.match(norm(it.text)));
         if (hits.length) {
           activeGroups.push({
             title: rule.title,
@@ -440,17 +662,12 @@
         }
       }
 
-      // 2. Agregar grupos dinámicos por múltiples SKUs
-      for (const dyn of dynamicMultiSku) {
-        activeGroups.push(dyn);
-      }
-
       const totalAlerts = activeGroups.reduce((acc, g) => acc + g.items.length, 0);
       document.getElementById("status").textContent =
-        `Pedidos analizados: ${new Set(filteredByRuta.map(x => x.folio)).size} | Puntos críticos detectados: ${totalAlerts}`;
+        `Alertas críticas: ${totalAlerts} en ${activeGroups.length} categoría(s) | Pedidos: ${new Set(filtered.map(x => x.folio)).size}.`;
 
       if (!activeGroups.length) {
-        out.innerHTML = `<div class="empty">No hay productos críticos ni variantes confusas para esta selección.</div>`;
+        out.innerHTML = `<div class="empty">No hay alertas críticas en Congelado/Frío/Seco para este filtro.</div>`;
         return;
       }
 
@@ -458,27 +675,7 @@
         <div class="rule-card ${g.level === "warn" ? "warn" : ""}">
           <div class="rule-header">⚠️ ${g.title}</div>
           <div class="rule-why">${g.why}</div>
-          ${g.items.map(it => {
-            const isChecked = checkedSet.has(it.id);
-            return `
-              <div class="hit-row ${isChecked ? "checked" : ""}" id="row_${it.id}">
-                <div class="row-top">
-                  <div class="badges">
-                    <span class="badge b-pedido">${it.pedidoNum} (${it.folio})</span>
-                    <span class="badge b-pzas">${it.qty} pza(s)</span>
-                    ${it.ruta ? `<span class="badge b-ruta">Ruta ${it.ruta}</span>` : ""}
-                    <span class="badge b-sku">${it.sku}</span>
-                  </div>
-                  <label class="chk-label">
-                    <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleCheck('${it.id}')" />
-                    Revisado
-                  </label>
-                </div>
-                ${it.cliente ? `<div class="cliente-line">Cliente: <strong>${it.cliente}</strong></div>` : ""}
-                <div class="prod-line">${applyHighlights(it.text, g.highlights)}</div>
-              </div>
-            `;
-          }).join("")}
+          ${g.items.map(it => renderItemCard(it, g.highlights)).join("")}
         </div>
       `).join("");
     }
@@ -490,23 +687,68 @@
       if (el) el.classList.toggle("checked", checkedSet.has(id));
     };
 
+    document.getElementById("csvInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const txt = await file.text();
+      skuCatalog = buildCatalogFromCsv(txt);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(skuCatalog)); } catch (_) {}
+      const count = Object.keys(skuCatalog).length;
+      const withImg = Object.values(skuCatalog).filter(x => x.img).length;
+      document.getElementById("status").textContent =
+        `Catálogo cargado: ${count} SKUs (${withImg} con foto).`;
+      if (allOrderItems.length) {
+        allOrderItems = allOrderItems.map(it => ({
+          ...it,
+          img: (skuCatalog[it.sku] && skuCatalog[it.sku].img) || "",
+          catTitle: (skuCatalog[it.sku] && skuCatalog[it.sku].title) || ""
+        }));
+        render();
+      }
+    });
+
     document.getElementById("pdfInput").addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      document.getElementById("status").textContent = "Analizando fichas de pedidos...";
+      document.getElementById("status").textContent = "Leyendo PDF (Congelado, Frío y Seco, sin Lacustre)...";
       checkedSet.clear();
       allOrderItems = await extractOrderItems(file);
       render();
     });
 
-    document.getElementById("rutaFilters").addEventListener("click", (e) => {
-      const btn = e.target.closest(".filter-btn");
+    document.getElementById("searchInput").addEventListener("input", (e) => {
+      searchQuery = e.target.value;
+      render();
+    });
+
+    document.getElementById("viewTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".btn-chip");
       if (!btn) return;
-      document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll("#viewTabs .btn-chip").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeTab = btn.dataset.tab;
+      render();
+    });
+
+    document.getElementById("areaFilters").addEventListener("click", (e) => {
+      const btn = e.target.closest(".btn-chip");
+      if (!btn) return;
+      document.querySelectorAll("#areaFilters .btn-chip").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      selectedArea = btn.dataset.area;
+      render();
+    });
+
+    document.getElementById("rutaFilters").addEventListener("click", (e) => {
+      const btn = e.target.closest(".btn-chip");
+      if (!btn) return;
+      document.querySelectorAll("#rutaFilters .btn-chip").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
       selectedRuta = btn.dataset.ruta;
       render();
     });
+
+    loadSavedCatalog();
   </script>
 </body>
 </html>
