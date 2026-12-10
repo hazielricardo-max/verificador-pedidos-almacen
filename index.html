@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Alertas de Variantes - Almacén</title>
+  <title>Control de Incidencias - Almacén</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
-      --bg: #0e1015;
-      --card: #181c24;
-      --row: #11141b;
+      --bg: #0d1017;
+      --card: #161b26;
+      --item: #10141d;
       --text: #f3f4f6;
       --muted: #9ca3af;
+      --danger: #ef4444;
       --warn: #f59e0b;
-      --alert: #ef4444;
       --ok: #10b981;
-      --pedido: #2563eb;
-      --border: #28303d;
+      --blue: #2563eb;
+      --border: #262e3d;
     }
     * { box-sizing: border-box; }
     body {
@@ -27,7 +27,7 @@
       padding: 14px;
     }
     h1 { font-size: 1.18rem; margin: 0 0 4px; }
-    .sub { color: var(--muted); font-size: 0.86rem; margin: 0 0 12px; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin: 0 0 12px; }
     .panel {
       background: var(--card);
       border: 1px solid var(--border);
@@ -35,38 +35,43 @@
       padding: 12px;
       margin-bottom: 12px;
     }
-    input[type="file"], input[type="text"] {
+    input[type="file"] {
       width: 100%;
-      padding: 9px 10px;
+      padding: 9px;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: var(--row);
+      background: var(--item);
       color: var(--text);
-      font-size: 0.9rem;
     }
-    .extra-row {
+    .filters {
       display: flex;
-      gap: 8px;
-      margin-top: 8px;
+      gap: 6px;
+      margin-top: 10px;
+      flex-wrap: wrap;
     }
-    button {
-      padding: 9px 12px;
+    .filter-btn {
+      background: var(--item);
+      color: var(--text);
+      border: 1px solid var(--border);
       border-radius: 8px;
-      border: none;
-      background: var(--warn);
-      color: #111827;
+      padding: 6px 11px;
+      font-size: 0.82rem;
       font-weight: 700;
       cursor: pointer;
-      white-space: nowrap;
+    }
+    .filter-btn.active {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
     }
     .status {
       margin-top: 8px;
       font-size: 0.84rem;
       color: var(--muted);
     }
-    .alert-card {
+    .rule-card {
       background: var(--card);
-      border-left: 5px solid var(--alert);
+      border-left: 5px solid var(--danger);
       border-top: 1px solid var(--border);
       border-right: 1px solid var(--border);
       border-bottom: 1px solid var(--border);
@@ -74,85 +79,214 @@
       padding: 12px;
       margin-bottom: 12px;
     }
-    .alert-title {
+    .rule-card.warn { border-left-color: var(--warn); }
+    .rule-header {
       font-weight: 800;
       font-size: 0.96rem;
       color: #fcd34d;
-      margin-bottom: 8px;
-    }
-    .line-box {
-      background: var(--row);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 10px;
-      margin-bottom: 7px;
-      font-size: 0.88rem;
-    }
-    .tag {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 700;
-      margin-right: 5px;
       margin-bottom: 4px;
     }
-    .tag-pedido { background: var(--pedido); color: #fff; }
-    .tag-pzas { background: var(--ok); color: #05261c; }
-    .tag-sku { background: #374151; color: #f9fafb; }
-    .tag-ruta { background: #7c2d12; color: #ffedd5; }
-    .tag-origen { background: #312e81; color: #e0e7ff; }
-    .hit {
+    .rule-why {
+      font-size: 0.82rem;
+      color: #fca5a5;
+      margin-bottom: 10px;
+    }
+    .hit-row {
+      background: var(--item);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 8px;
+      transition: opacity 0.2s;
+    }
+    .hit-row.checked {
+      opacity: 0.45;
+      border-color: var(--ok);
+    }
+    .row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+    }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+    }
+    .b-pedido { background: var(--blue); color: #fff; font-size: 0.82rem; }
+    .b-pzas { background: var(--ok); color: #042419; font-size: 0.82rem; }
+    .b-ruta { background: #7c2d12; color: #ffedd5; }
+    .b-sku { background: #374151; color: #f3f4f6; }
+    .cliente-line {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .prod-line {
+      font-size: 0.92rem;
+      line-height: 1.35;
+    }
+    .hl {
       background: #f59e0b;
       color: #111827;
       font-weight: 800;
       padding: 0 4px;
       border-radius: 4px;
     }
+    .chk-label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.8rem;
+      color: var(--ok);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chk-label input { width: 17px; height: 17px; accent-color: var(--ok); }
     .empty {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 14px;
       color: var(--muted);
+      font-size: 0.9rem;
     }
   </style>
 </head>
 <body>
-  <h1>Alertas de Variantes</h1>
-  <p class="sub">Solo marca cuando hay variantes o palabras clave distintas (ej. mostaza, arrachera de búfalo/res, hogaza/molde).</p>
+  <h1>Control de Incidencias Críticas</h1>
+  <p class="sub">Detecta solo puntos donde hubo errores reales: variantes, sabores, presentaciones y proveedores.</p>
 
   <div class="panel">
     <input type="file" id="pdfInput" accept="application/pdf" />
-    <div class="extra-row">
-      <input type="text" id="customWord" placeholder="Agregar palabra clave extra (ej. búfalo, hogaza, mostaza)..." />
-      <button type="button" id="addWordBtn">+ Agregar</button>
+    <div class="filters" id="rutaFilters">
+      <button class="filter-btn active" data-ruta="ALL">Todas las rutas</button>
+      <button class="filter-btn" data-ruta="1">Ruta 1</button>
+      <button class="filter-btn" data-ruta="2">Ruta 2</button>
+      <button class="filter-btn" data-ruta="3">Ruta 3</button>
     </div>
-    <div id="status" class="status">Sube tu PDF diario para detectar variantes diferentes.</div>
+    <div id="status" class="status">Sube el PDF diario para revisar los pedidos críticos.</div>
   </div>
 
-  <div id="alerts"></div>
+  <div id="output"></div>
 
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc =
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-    // Productos base que suelen tener varias versiones o cortes
-    const BASE_PRODUCTS = [
-      "milanesa", "arrachera", "higado", "pan", "pechuga", "molida",
-      "queso", "leche", "huevo", "tortilla", "caldo", "trucha",
-      "hamburguesa", "chambarete", "bistec", "costilla", "alitas", "pierna"
+    // Reglas basadas en el Registro Anual de Incidencias (62 casos reales)
+    const INCIDENCE_RULES = [
+      {
+        id: "milanesa_sabor",
+        title: "Milanesa preparada / diferente (Mostaza o Enchilada)",
+        why: "Incidencia real (DMN72853): se pidió milanesa a la mostaza y se mandó natural.",
+        level: "danger",
+        match: (t) => t.includes("milanesa") && (t.includes("mostaza") || t.includes("enchilada")),
+        highlights: ["milanesa", "mostaza", "enchilada"]
+      },
+      {
+        id: "pan_tipo",
+        title: "Tipo de Pan (Hogaza / Molde / Pita / Hamburguesa)",
+        why: "3 incidencias reales (DMN67471, DMN70386, DMN72735): se confundió hogaza con molde o pita.",
+        level: "danger",
+        match: (t) => /\bpan\b/.test(t) && (t.includes("hogaza") || t.includes("molde") || t.includes("pita") || t.includes("hamburguesa") || t.includes("campesino")),
+        highlights: ["pan", "hogaza", "molde", "pita", "hamburguesa", "campesino"]
+      },
+      {
+        id: "higado_especie",
+        title: "Hígado: Verificar si es de POLLO o de RES",
+        why: "Incidencia real (DMN64899): se pidió hígado de pollo y se envió de res.",
+        level: "danger",
+        match: (t) => t.includes("higado"),
+        highlights: ["higado", "hígado", "pollo", "res", "corazon", "corazón", "rebanado"]
+      },
+      {
+        id: "molida_tipo",
+        title: "Carne Molida: Verificar especie y tipo (95/5, Cordero, Cerdo, Pavo)",
+        why: "2 incidencias reales (DMN66371, DMN69935): confusión entre molida premium/regular y cordero/cerdo.",
+        level: "danger",
+        match: (t) => t.includes("molida"),
+        highlights: ["molida", "95/5", "premium", "cordero", "cerdo", "pavo", "ternera", "pollo", "res", "higado"]
+      },
+      {
+        id: "yogurt_kefir",
+        title: "Yogurt / Kéfir: Verificar Oveja vs. Vaca y Proveedor/Sabor",
+        why: "3 incidencias reales (DMN65614, DMN67782, DMN71004): oveja vs. vaca, La Factoría vs. Villa de Patos, y botellas infladas.",
+        level: "warn",
+        match: (t) => t.includes("yogurt") || t.includes("yogur") || t.includes("kefir"),
+        highlights: ["yogurt", "yogur", "kefir", "kéfir", "oveja", "vaca", "mango", "coco", "factoria", "factoría", "villa de patos"]
+      },
+      {
+        id: "tallow_crema",
+        title: "Tallow / Crema: Verificar Natural vs. Azul de Metileno",
+        why: "Incidencia real (DMN68284): se pidió tallow natural y se mandó con azul de metileno.",
+        level: "danger",
+        match: (t) => t.includes("tallow") || t.includes("metileno"),
+        highlights: ["tallow", "metileno", "natural", "mantequilla", "sebo"]
+      },
+      {
+        id: "chicharron_tocino",
+        title: "Chicharrón / Tocino: Revisar Proveedor (Rancho Risueño vs. SABIO / La Comandanta)",
+        why: "2 incidencias reales (DMN68744, DMN71272): se cruzó producto de Rancho Risueño con otro proveedor.",
+        level: "warn",
+        match: (t) => t.includes("chicharron") || t.includes("tocino"),
+        highlights: ["chicharrón", "chicharron", "tocino", "risueño", "sabio", "comandanta", "serrano"]
+      },
+      {
+        id: "caldo_huesos",
+        title: "Caldo de huesos vs. Huesos de res (no confundir líquido con hueso crudo)",
+        why: "Incidencia real (DMN67070): se enviaron huesos de res en lugar de caldo.",
+        level: "warn",
+        match: (t) => t.includes("huesos de res") || t.includes("caldo de huesos de res"),
+        highlights: ["caldo", "huesos", "res", "cubos", "800ml", "700ml", "500g"]
+      },
+      {
+        id: "biogar_limpieza",
+        title: "Biogar / Limpieza: Lavatrastes vs. Detergente y Litros (500ml vs. 5L)",
+        why: "Incidencia real (DMN67540): se envió detergente en lugar de lavatrastes.",
+        level: "warn",
+        match: (t) => t.includes("biogar") || t.includes("lavatrastes") || t.includes("detergente"),
+        highlights: ["lavatrastes", "detergente", "suavizante", "500ml", "5lt", "5l", "biogar"]
+      },
+      {
+        id: "chocolate_forma",
+        title: "Chocolate: Verificar Tabletas vs. Gotas",
+        why: "Incidencia real (DMN67755): se pidió en tabletas y se mandó en gotas.",
+        level: "warn",
+        match: (t) => t.includes("chocolate") && (t.includes("tableta") || t.includes("gota")),
+        highlights: ["chocolate", "tabletas", "tableta", "gotas", "gota"]
+      },
+      {
+        id: "kombucha_sabor",
+        title: "Kombucha: Revisar sabor exacto (Original, Menta, Jengibre, Fresa, Jamaica, Rosa)",
+        why: "Incidencia real (DMN65758): se pidió sabor original y se entregó de menta.",
+        level: "warn",
+        match: (t) => t.includes("kombucha"),
+        highlights: ["kombucha", "original", "menta", "jengibre", "fresa", "jamaica", "rosa"]
+      },
+      {
+        id: "bufalo_especial",
+        title: "Corte especial de Búfalo / Cordero / Ternera",
+        why: "Evitar confundir cortes de búfalo, cordero o ternera con res tradicional.",
+        level: "danger",
+        match: (t) => t.includes("bufalo") || t.includes("cordero") || t.includes("ternera"),
+        highlights: ["búfalo", "bufalo", "cordero", "ternera"]
+      }
     ];
 
-    // Palabras que indican una variante/sabor/presentación/origen específico
-    let VARIANT_WORDS = [
-      "mostaza", "enchilada", "hogaza", "molde", "sourdough", "rebanado",
-      "sin hueso", "con hueso", "deshuesada", "marinado", "al pastor",
-      "entomatado", "bufalo", "res", "cerdo", "pavo", "pollo", "ternera",
-      "organico", "organica", "libre pastoreo", "integral", "ajo", "chipotle"
-    ];
-
-    let lastEntries = [];
+    let allOrderItems = [];
+    let selectedRuta = "ALL";
+    let checkedSet = new Set();
 
     function norm(s) {
       return (s || "")
@@ -165,217 +299,183 @@
       return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     }
 
-    function highlight(text, terms) {
+    function applyHighlights(text, terms) {
       let out = text;
-      for (const t of terms) {
-        if (!t) continue;
-        const nTerm = norm(t);
-        // Resalta coincidencia ignorando acentos de forma simple
-        out = out.replace(new RegExp(`(${escapeReg(t)})`, "gi"), `<span class="hit">$1</span>`);
-        if (nTerm !== t.toLowerCase()) {
-          out = out.replace(new RegExp(`(${escapeReg(nTerm)})`, "gi"), `<span class="hit">$1</span>`);
-        }
+      for (const term of terms) {
+        if (!term) continue;
+        const re = new RegExp(`(${escapeReg(term)})`, "gi");
+        out = out.replace(re, `<span class="hl">$1</span>`);
       }
       return out;
     }
 
-    async function readPdfLines(file) {
+    async function extractOrderItems(file) {
       const buf = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
-      const lines = [];
+      const items = [];
 
       for (let p = 1; p <= pdf.numPages; p++) {
         const page = await pdf.getPage(p);
         const content = await page.getTextContent();
-        const rows = new Map();
 
-        for (const item of content.items) {
-          const y = Math.round(item.transform[5]);
-          const x = item.transform[4];
-          if (!rows.has(y)) rows.set(y, []);
-          rows.get(y).push({ x, str: item.str.trim() });
+        // Agrupamos por línea visual Y
+        const rowMap = new Map();
+        for (const it of content.items) {
+          const y = Math.round(it.transform[5]);
+          const x = it.transform[4];
+          if (!rowMap.has(y)) rowMap.set(y, []);
+          rowMap.get(y).push({ x, str: it.str.trim() });
         }
 
-        const ys = Array.from(rows.keys()).sort((a, b) => b - a);
-        for (const y of ys) {
-          const txt = rows
-            .get(y)
-            .sort((a, b) => a.x - b.x)
-            .map(o => o.str)
-            .filter(Boolean)
-            .join(" ");
-          if (txt) lines.push({ page: p, text: txt });
-        }
-      }
-      return lines;
-    }
+        const ys = Array.from(rowMap.keys()).sort((a, b) => b - a);
+        const pageLines = ys.map(y =>
+          rowMap.get(y).sort((a, b) => a.x - b.x).map(o => o.str).filter(Boolean).join(" ")
+        ).filter(Boolean);
 
-    function extractQty(line, sku) {
-      // Busca el número que aparece justo antes del nombre del producto o proveedor
-      const beforeSku = line.split(sku)[0] || line;
-      const areaMatch = beforeSku.match(/\b(?:CONGELADO|FRIO|FRÍO|SECO|FRESCO)\s+(\d+(?:\.\d+)?)\b/i);
-      if (areaMatch) return areaMatch[1];
+        const fullPageText = pageLines.join(" | ");
 
-      const nums = [...beforeSku.matchAll(/\b(\d+(?:\.\d+)?)\b/g)].map(m => m[1]);
-      // En hojas de recolección "A 14 3 2 CONGELADO 4 Milanesa...", el último número antes del producto suele ser la cantidad
-      if (nums.length) return nums[nums.length - 1];
-      return "1";
-    }
+        // Ignoramos páginas que NO son fichas de pedido individual (ej. Orden de Abasto, Recolección por Ruta, Hoja de Ruta)
+        const dmnMatch = fullPageText.match(/#(DMN\d{4,7})/i);
+        if (!dmnMatch) continue;
 
-    function parseLines(lines) {
-      const entries = [];
-      let mode = "general"; // "recoleccion" o "pedido"
-      let ruta = "";
-      let pedidoNum = "";
-      let folio = "";
+        const folio = "#" + dmnMatch[1].toUpperCase();
+        const rutaMatch = fullPageText.match(/\bRUTA\s*(\d+)\b/i);
+        const ruta = rutaMatch ? rutaMatch[1] : "";
 
-      for (const { text } of lines) {
-        const recMatch = text.match(/RECOLECCION\s+POR\s+RUTA:\s*(\d+)/i);
-        if (recMatch) {
-          mode = "recoleccion";
-          ruta = "Ruta " + recMatch[1];
-          pedidoNum = "";
-          folio = "";
-          continue;
+        // Buscar número de pedido (#1 .. #32) en las primeras líneas o junto a RUTA
+        let pedidoNum = "";
+        for (const l of pageLines.slice(0, 8)) {
+          const m1 = l.match(/(?:^|\s)#(\d{1,3})(?:\s|$)/);
+          const m2 = l.match(/^(\d{1,3})\s*#/);
+          if (m1 && !l.includes(folio)) { pedidoNum = "#" + m1[1]; break; }
+          if (m2) { pedidoNum = "#" + m2[1]; break; }
         }
 
-        const rutaMatch = text.match(/\bRUTA\s*(\d+)\b/i);
-        if (rutaMatch) {
-          ruta = "Ruta " + rutaMatch[1];
+        // Buscar nombre del cliente (línea cercana al encabezado sin palabras técnicas)
+        let cliente = "";
+        for (const l of pageLines.slice(0, 8)) {
+          if (
+            !l.includes("#") &&
+            !/\b(RUTA|Teléfono|CONGELADO|FRIO|FRÍO|SECO|FRESCO|\d{2}:\d{2}|\d{2}\/\d{2}\/\d{4}|C\.P\.)\b/i.test(l) &&
+            l.length >= 4 &&
+            l.length <= 45
+          ) {
+            cliente = l;
+            break;
+          }
         }
 
-        const pedidoMatch = text.match(/(?:^|\s)#(\d{1,3})(?:\s|$)/);
-        const dmnMatch = text.match(/#(DMN\d+)/i);
-
-        if (pedidoMatch && !dmnMatch && text.length <= 20) {
-          mode = "pedido";
-          pedidoNum = "#" + pedidoMatch[1];
-        }
-
-        if (dmnMatch) {
-          mode = "pedido";
-          folio = "#" + dmnMatch[1].toUpperCase();
-        }
-
-        const skuMatch = text.match(/\b([A-Z]{2,4}\d{4,6})\b/);
-        if (skuMatch) {
+        // Extraer cada línea de producto con SKU dentro de la ficha del pedido
+        for (const l of pageLines) {
+          const skuMatch = l.match(/\b([A-Z]{2,4}\d{4,6})\b/);
+          if (!skuMatch) continue;
           const sku = skuMatch[1].toUpperCase();
-          const qty = extractQty(text, sku);
-          entries.push({
-            mode,
-            ruta,
-            pedidoNum,
+          if ("#" + sku === folio) continue;
+
+          // Extraer cantidad exacta antes del producto
+          let qty = "1";
+          const beforeSku = l.split(sku)[0];
+          const areaQty = beforeSku.match(/\b(?:CONGELADO|FRIO|FRÍO|SECO|FRESCO)\s+(\d+)\b/i);
+          const startQty = beforeSku.match(/^(\d+)\s+(?:CONGELADO|FRIO|FRÍO|SECO|FRESCO|[A-ZÁÉÍÓÚÑ]+)/i);
+          if (areaQty) qty = areaQty[1];
+          else if (startQty) qty = startQty[1];
+
+          items.push({
+            id: `${folio}_${sku}_${items.length}`,
+            pedidoNum: pedidoNum || "Pedido",
             folio,
+            ruta,
+            cliente,
             qty,
             sku,
-            text
+            text: l
           });
         }
       }
-      return entries;
-    }
-
-    function detectAlerts(entries) {
-      const alerts = [];
-      const usedKeys = new Set();
-
-      // 1. Familias base que tienen variantes distintas o modificadores específicos
-      for (const base of BASE_PRODUCTS) {
-        const bNorm = norm(base);
-        const matches = entries.filter(e => norm(e.text).includes(bNorm));
-        if (matches.length < 1) continue;
-
-        const distinctSkus = new Set(matches.map(m => m.sku));
-        const foundMods = [];
-
-        for (const m of matches) {
-          const mNorm = norm(m.text);
-          for (const vw of VARIANT_WORDS) {
-            const vwNorm = norm(vw);
-            if (vwNorm !== bNorm && mNorm.includes(vwNorm) && !foundMods.includes(vw)) {
-              foundMods.push(vw);
-            }
-          }
-        }
-
-        // Solo alerta si hay más de 1 SKU diferente o si tiene palabras de variante (ej. mostaza, búfalo, hogaza)
-        if (distinctSkus.size > 1 || foundMods.length > 0) {
-          // Si hay modificadores específicos, priorizamos las líneas que traen variante o que cambian de SKU
-          const alertLines = matches.filter(m => {
-            const mNorm = norm(m.text);
-            const hasMod = VARIANT_WORDS.some(vw => norm(vw) !== bNorm && mNorm.includes(norm(vw)));
-            return hasMod || distinctSkus.size > 1;
-          });
-
-          if (alertLines.length) {
-            const msg = foundMods.length
-              ? `Alerta ${base}: detecté variante (${foundMods.join(", ")})`
-              : `Alerta ${base}: hay ${distinctSkus.size} variantes/SKUs distintos`;
-
-            alerts.push({
-              title: msg,
-              terms: [base, ...foundMods],
-              items: alertLines
-            });
-
-            for (const al of alertLines) {
-              usedKeys.add(`${base}|${al.sku}|${al.pedidoNum}|${al.folio}|${al.text}`);
-            }
-          }
-        }
-      }
-
-      // 2. Palabras clave extra agregadas por el usuario que no hayan salido ya
-      for (const vw of VARIANT_WORDS) {
-        const vwNorm = norm(vw);
-        const extra = entries.filter(e => {
-          const already = [...usedKeys].some(k => k.endsWith(`|${e.sku}|${e.pedidoNum}|${e.folio}|${e.text}`));
-          return !already && norm(e.text).includes(vwNorm);
-        });
-        if (extra.length) {
-          alerts.push({
-            title: `Detecté "${vw}"`,
-            terms: [vw],
-            items: extra
-          });
-        }
-      }
-
-      return alerts;
+      return items;
     }
 
     function render() {
-      const alerts = detectAlerts(lastEntries);
-      const container = document.getElementById("alerts");
-
-      if (!lastEntries.length) {
-        container.innerHTML = "";
+      const out = document.getElementById("output");
+      if (!allOrderItems.length) {
+        out.innerHTML = "";
         return;
       }
 
-      if (!alerts.length) {
-        container.innerHTML = `<div class="empty">No hubo variantes distintas ni palabras clave de alerta en este archivo.</div>`;
+      const filteredByRuta = selectedRuta === "ALL"
+        ? allOrderItems
+        : allOrderItems.filter(x => x.ruta === selectedRuta);
+
+      // Agrupar también productos base que aparezcan con múltiples SKUs distintos en el día (ej. Arrachera de res vs búfalo)
+      const dynamicMultiSku = [];
+      const watchFamilies = ["arrachera", "bistec", "pechuga", "chambarete", "queso", "leche", "tortilla", "salchicha"];
+      for (const fam of watchFamilies) {
+        const matches = filteredByRuta.filter(it => norm(it.text).includes(fam));
+        const skus = new Set(matches.map(m => m.sku));
+        if (skus.size > 1) {
+          dynamicMultiSku.push({
+            id: "dyn_" + fam,
+            title: `Varias versiones de "${fam.toUpperCase()}" (${skus.size} SKUs distintos en esta ruta)`,
+            why: "Hay más de una presentación o proveedor para este producto hoy; verifica el SKU antes de empacar.",
+            level: "warn",
+            items: matches,
+            highlights: [fam, "res", "búfalo", "bufalo", "pollo", "cerdo", "pavo", "ternera", "hueso", "deshuesada"]
+          });
+        }
+      }
+
+      const activeGroups = [];
+
+      // 1. Evaluar reglas fijas del historial de incidencias
+      for (const rule of INCIDENCE_RULES) {
+        const hits = filteredByRuta.filter(it => rule.match(norm(it.text)));
+        if (hits.length) {
+          activeGroups.push({
+            title: rule.title,
+            why: rule.why,
+            level: rule.level,
+            items: hits,
+            highlights: rule.highlights
+          });
+        }
+      }
+
+      // 2. Agregar grupos dinámicos por múltiples SKUs
+      for (const dyn of dynamicMultiSku) {
+        activeGroups.push(dyn);
+      }
+
+      const totalAlerts = activeGroups.reduce((acc, g) => acc + g.items.length, 0);
+      document.getElementById("status").textContent =
+        `Pedidos analizados: ${new Set(filteredByRuta.map(x => x.folio)).size} | Puntos críticos detectados: ${totalAlerts}`;
+
+      if (!activeGroups.length) {
+        out.innerHTML = `<div class="empty">No hay productos críticos ni variantes confusas para esta selección.</div>`;
         return;
       }
 
-      container.innerHTML = alerts.map(al => `
-        <div class="alert-card">
-          <div class="alert-title">⚠️ ${al.title}</div>
-          ${al.items.map(it => {
-            const pedidoLabel = it.pedidoNum
-              ? `Pedido ${it.pedidoNum}`
-              : (it.folio ? `Folio ${it.folio}` : "Sin # pedido");
-            const origenLabel = it.mode === "recoleccion" ? "Recolección" : "Pedido cliente";
-
+      out.innerHTML = activeGroups.map(g => `
+        <div class="rule-card ${g.level === "warn" ? "warn" : ""}">
+          <div class="rule-header">⚠️ ${g.title}</div>
+          <div class="rule-why">${g.why}</div>
+          ${g.items.map(it => {
+            const isChecked = checkedSet.has(it.id);
             return `
-              <div class="line-box">
-                <span class="tag tag-pedido">${pedidoLabel}</span>
-                ${it.ruta ? `<span class="tag tag-ruta">${it.ruta}</span>` : ""}
-                <span class="tag tag-pzas">${it.qty} pza(s)</span>
-                <span class="tag tag-sku">${it.sku}</span>
-                ${it.folio && it.pedidoNum ? `<span class="tag tag-sku">${it.folio}</span>` : ""}
-                <span class="tag tag-origen">${origenLabel}</span>
-                <div style="margin-top:6px;">${highlight(it.text, al.terms)}</div>
+              <div class="hit-row ${isChecked ? "checked" : ""}" id="row_${it.id}">
+                <div class="row-top">
+                  <div class="badges">
+                    <span class="badge b-pedido">${it.pedidoNum} (${it.folio})</span>
+                    <span class="badge b-pzas">${it.qty} pza(s)</span>
+                    ${it.ruta ? `<span class="badge b-ruta">Ruta ${it.ruta}</span>` : ""}
+                    <span class="badge b-sku">${it.sku}</span>
+                  </div>
+                  <label class="chk-label">
+                    <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleCheck('${it.id}')" />
+                    Revisado
+                  </label>
+                </div>
+                ${it.cliente ? `<div class="cliente-line">Cliente: <strong>${it.cliente}</strong></div>` : ""}
+                <div class="prod-line">${applyHighlights(it.text, g.highlights)}</div>
               </div>
             `;
           }).join("")}
@@ -383,26 +483,28 @@
       `).join("");
     }
 
+    window.toggleCheck = function(id) {
+      if (checkedSet.has(id)) checkedSet.delete(id);
+      else checkedSet.add(id);
+      const el = document.getElementById("row_" + id);
+      if (el) el.classList.toggle("checked", checkedSet.has(id));
+    };
+
     document.getElementById("pdfInput").addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      document.getElementById("status").textContent = "Revisando variantes del PDF...";
-      const lines = await readPdfLines(file);
-      lastEntries = parseLines(lines);
-      const alerts = detectAlerts(lastEntries);
-      document.getElementById("status").textContent =
-        `Listo: ${alerts.length} alerta(s) puntuales detectadas.`;
+      document.getElementById("status").textContent = "Analizando fichas de pedidos...";
+      checkedSet.clear();
+      allOrderItems = await extractOrderItems(file);
       render();
     });
 
-    document.getElementById("addWordBtn").addEventListener("click", () => {
-      const input = document.getElementById("customWord");
-      const val = input.value.trim();
-      if (!val) return;
-      if (!VARIANT_WORDS.some(w => norm(w) === norm(val))) {
-        VARIANT_WORDS.push(val);
-      }
-      input.value = "";
+    document.getElementById("rutaFilters").addEventListener("click", (e) => {
+      const btn = e.target.closest(".filter-btn");
+      if (!btn) return;
+      document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      selectedRuta = btn.dataset.ruta;
       render();
     });
   </script>
