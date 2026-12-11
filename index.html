@@ -12,8 +12,9 @@
       --item: #10141d;
       --text: #f3f4f6;
       --muted: #9ca3af;
-      --teal: #0f766e;
       --blue: #2563eb;
+      --amber: #f59e0b;
+      --red: #dc2626;
       --border: #262e3d;
     }
     * { box-sizing: border-box; }
@@ -104,6 +105,11 @@
       border-color: var(--blue);
       color: #fff;
     }
+    .btn-chip.warn-chip.active {
+      background: #b45309;
+      border-color: var(--amber);
+      color: #fff;
+    }
     .btn-mini {
       background: #1f2937;
       color: #e5e7eb;
@@ -178,6 +184,9 @@
       margin-bottom: 6px;
       font-size: 0.85rem;
     }
+    .item-row.has-risk {
+      border-left: 4px solid var(--red);
+    }
     .item-left {
       display: flex;
       align-items: center;
@@ -245,16 +254,33 @@
     .area-CONGELADO { background: #1d4ed8; color: #eff6ff; }
     .area-FRIO { background: #0f766e; color: #f0fdfa; }
     .area-SECO { background: #92400e; color: #fffbeb; }
+    .risk-tag {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(220, 38, 38, 0.22);
+      border: 1px solid rgba(248, 113, 113, 0.55);
+      color: #fca5a5;
+    }
     .item-title {
       font-weight: 600;
-      line-height: 1.25;
+      line-height: 1.3;
       word-break: break-word;
+    }
+    .kw-hl {
+      background: #f59e0b;
+      color: #111827;
+      font-weight: 800;
+      padding: 0 3px;
+      border-radius: 3px;
     }
     .sku {
       font-family: ui-monospace, monospace;
       font-size: 0.78rem;
       color: #93c5fd;
       flex-shrink: 0;
+      text-align: right;
     }
     .empty {
       background: var(--card);
@@ -273,7 +299,7 @@
     </div>
     <div>
       <h1>Almacén Dilmun</h1>
-      <p class="sub">CONGELADO, FRÍO y SECO con foto por SKU o nombre (sin FRESCO, aguacate/verduras ni Ruta Lacustre).</p>
+      <p class="sub">CONGELADO, FRÍO y SECO con foto y palabras clave de incidencias (sin FRESCO, verduras/aguacate ni direcciones).</p>
     </div>
   </div>
 
@@ -297,6 +323,7 @@
       <button class="btn-chip" data-area="CONGELADO">Congelado</button>
       <button class="btn-chip" data-area="FRIO">Frío</button>
       <button class="btn-chip" data-area="SECO">Seco</button>
+      <button class="btn-chip warn-chip" id="onlyRiskBtn" type="button">Solo alertas incidencias</button>
     </div>
 
     <div class="filters" id="rutaFilters">
@@ -326,8 +353,29 @@
     }
 
     const IMG_STORAGE_KEY = "almacen_dilmun_imagenes_v2";
-    const SKU_REGEX = /\b([A-Z]{2,5}[-_]?[A-Z0-9]{3,8})\b/;
-    const SKU_REGEX_GLOBAL = /\b[A-Z]{2,5}[-_]?[A-Z0-9]{3,8}\b/g;
+    // SKU válido: prefijo de letras (ej. DMN, CAR, LIM, AGU, ACE, VER) seguido de dígitos
+    const SKU_STRICT_REGEX = /\b((?:DMN|CAR|LIM|AGU|ACE|VER|PRO|LAC|PAN|BEB|FRU|RES|POL|PAV|CER)[-_]?\d{3,6})\b/i;
+    const SKU_STRICT_GLOBAL = /\b(?:DMN|CAR|LIM|AGU|ACE|VER|PRO|LAC|PAN|BEB|FRU|RES|POL|PAV|CER)[-_]?\d{3,6}\b/gi;
+    const SKU_ANY_REGEX = /\b([A-Z]{2,5}[-_]?\d{3,6})\b/;
+
+    // Palabras clave tomadas del Registro Anual de Incidencias (cambios, confusiones, caducidad y frescura)
+    const INCIDENT_HIGHLIGHT_WORDS = [
+      "milanesa", "milanesas", "molida", "pechuga", "bistec", "arrachera", "barbacoa",
+      "tocino", "chicharron", "chicharrón", "salchichas", "huesos", "caldo",
+      "kombucha", "kefir", "kéfir", "pan", "hogaza", "molde", "pita",
+      "yogur", "yogurt", "crema", "mayonesa", "lavatrastes", "detergente",
+      "tlacoyos", "helado", "sauerkraut", "mostaza", "natural", "naturales",
+      "organico", "orgánico", "organica", "orgánica", "pastoreo",
+      "oveja", "vaca", "cerdo", "res", "pollo", "pavo"
+    ];
+
+    // Productos con mayor frecuencia de incidencia en el año para mostrar aviso visual de precaución
+    const HIGH_RISK_KEYWORDS = [
+      "milanesa", "milanesas", "molida", "pechuga", "bistec", "arrachera", "barbacoa",
+      "tocino", "chicharron", "chicharrón", "caldo", "kefir", "kéfir", "kombucha",
+      "pan", "hogaza", "molde", "pita", "yogur", "yogurt", "crema", "mayonesa",
+      "lavatrastes", "detergente", "tlacoyos", "helado", "sauerkraut"
+    ];
 
     const EXCLUDED_PRODUCE_KEYWORDS = [
       "aguacate", "aguacates", "palta", "paltas",
@@ -340,7 +388,6 @@
       "fresa", "fresas", "mango", "papaya", "pina", "sandia", "melon", "pera", "durazno", "uva", "uvas"
     ];
 
-    // skuMap: SKU -> URL; nameMap: nombre normalizado -> URL; nameEntries: [{normTitle, url}]
     let skuMap = {};
     let nameMap = {};
     let nameEntries = [];
@@ -422,7 +469,6 @@
       return added;
     }
 
-    // Parser CSV compatible con comillas y saltos de línea dentro de celdas
     function parseCsvRows(text) {
       const rows = [];
       let row = [];
@@ -477,7 +523,6 @@
 
       if (idxImg === -1 || (idxSku === -1 && idxTitle === -1)) return 0;
 
-      // Agrupar por Handle para enlazar SKU y Título con la primera imagen del producto
       const byHandle = new Map();
       let added = 0;
 
@@ -550,6 +595,7 @@
     const catalogEl = document.getElementById("catalogInput");
     const toggleMissingBtn = document.getElementById("toggleMissingBtn");
     const resetImgsBtn = document.getElementById("resetImgsBtn");
+    const onlyRiskBtn = document.getElementById("onlyRiskBtn");
     const missingBox = document.getElementById("missingBox");
     const missingList = document.getElementById("missingList");
     const copyMissingBtn = document.getElementById("copyMissingBtn");
@@ -557,6 +603,7 @@
     let orders = [];
     let selectedArea = "ALL";
     let selectedRuta = "ALL";
+    let onlyRisk = false;
 
     function isExcludedItem(area, title) {
       const a = norm(area);
@@ -568,16 +615,25 @@
       return false;
     }
 
+    // Evita que líneas de dirección o domicilios se confundan con productos
+    function isAddressOrNoiseLine(line) {
+      const s = String(line || "").trim();
+      if (!s || s.length < 3) return true;
+      if (/\b(blvd|bulevar|calle|av\.?|avenida|privada|cerrada|torre|piso|depto|departamento|col\.?|colonia|c\.p\.|cp|residence|residencial|sitton|bosque real|huixquilucan|lomas del jazmin|tel[eé]fono|entrega|recolecci[oó]n)\b/i.test(s)) {
+        return true;
+      }
+      return false;
+    }
+
     function cleanArea(rawArea) {
       const a = norm(rawArea);
       if (a.includes("congelado")) return "CONGELADO";
       if (a.includes("frio")) return "FRIO";
       if (a.includes("seco")) return "SECO";
       if (a.includes("fresco")) return "FRESCO";
-      return String(rawArea || "").toUpperCase();
+      return "";
     }
 
-    // Busca primero por SKU y, si no hay coincidencia, busca por nombre/título
     function getItemImage(sku, title) {
       const k = normSku(sku);
       if (k && skuMap[k]) return skuMap[k];
@@ -586,8 +642,7 @@
       if (!nt) return "";
       if (nameMap[nt]) return nameMap[nt];
 
-      // Coincidencia parcial por palabras clave del título
-      const tokens = nt.split(" ").filter(w => w.length >= 3 && !["con", "sin", "de", "del", "para", "por", "la", "el", "los", "las", "organico", "organica", "pastoreo", "pza", "piezas"].includes(w));
+      const tokens = nt.split(" ").filter(w => w.length >= 3 && !["con", "sin", "de", "del", "para", "por", "la", "el", "los", "las", "organico", "organica", "pastoreo", "pza", "piezas", "aprox", "libre"].includes(w));
       if (tokens.length >= 2) {
         let bestUrl = "";
         let bestScore = 0;
@@ -604,6 +659,33 @@
         if (bestUrl) return bestUrl;
       }
       return "";
+    }
+
+    function isHighRiskItem(title) {
+      const t = norm(title);
+      return HIGH_RISK_KEYWORDS.some(kw => {
+        const nkw = norm(kw);
+        return new RegExp(`\\b${nkw}s?\\b`, "i").test(t);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Resalta palabras clave de incidencias en el título del producto
+    function highlightIncidentKeywords(title) {
+      const safe = escapeHtml(title);
+      const patterns = INCIDENT_HIGHLIGHT_WORDS
+        .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+        .sort((a, b) => b.length - a.length);
+      if (!patterns.length) return safe;
+      const re = new RegExp(`\\b(${patterns.join("|")})(?:es|s)?\\b`, "gi");
+      return safe.replace(re, match => `<span class="kw-hl">${match}</span>`);
     }
 
     function refreshImageStats() {
@@ -670,10 +752,11 @@
     function isLikelyCliente(line) {
       if (!line || line.length < 3 || line.length > 55) return false;
       if (line.includes("#") || line.includes("|")) return false;
+      if (isAddressOrNoiseLine(line)) return false;
       if (/^(RUTA\s*[123]|Tel[eé]fono:|C\.P\.|CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(line)) return false;
       if (/^\d{2}:\d{2}-\d{2}:\d{2}/.test(line) || /^\d{2}\/\d{2}\/\d{4}/.test(line)) return false;
       if (/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(line)) return false;
-      if (SKU_REGEX.test(line)) return false;
+      if (SKU_ANY_REGEX.test(line)) return false;
       return true;
     }
 
@@ -760,20 +843,28 @@
           }
         }
 
-        const skuMatch = line.match(SKU_REGEX);
-        if (skuMatch && !inIgnoredBlock) {
-          const sku = normSku(skuMatch[1]);
-          const areaFound = line.match(/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i);
+        if (inIgnoredBlock || isAddressOrNoiseLine(line)) continue;
+
+        const areaFound = line.match(/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i);
+        const skuStrictMatch = line.match(SKU_STRICT_REGEX);
+        const skuAnyMatch = line.match(SKU_ANY_REGEX);
+
+        // Solo tratar como producto si tiene SKU válido o un área (CONGELADO/FRIO/SECO) + cantidad
+        if (skuStrictMatch || (areaFound && skuAnyMatch)) {
+          const rawSku = (skuStrictMatch ? skuStrictMatch[1] : (skuAnyMatch ? skuAnyMatch[1] : ""));
+          const sku = normSku(rawSku);
           const qtyFound = line.match(/(?:^|\s)(\d{1,2})\s+(?=[A-ZÁÉÍÓÚÑa-z])/);
           const area = cleanArea(areaFound ? areaFound[1] : "");
           const qty = qtyFound ? parseInt(qtyFound[1], 10) : 1;
 
           let title = line
             .replace(/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/gi, " ")
-            .replace(SKU_REGEX_GLOBAL, " ")
+            .replace(SKU_STRICT_GLOBAL, " ")
             .replace(/(?:^|\s)\d{1,2}(?=\s)/g, " ")
             .replace(/\s+/g, " ")
             .trim();
+
+          if (isAddressOrNoiseLine(title)) continue;
 
           if (!isExcludedItem(area, title)) {
             if (!currentKey) {
@@ -785,7 +876,7 @@
               cliente: pendingCliente
             });
             target.items.push({
-              area,
+              area: area || "SECO",
               qty,
               title: title || sku,
               sku
@@ -813,6 +904,7 @@
           const matchingItems = o.items.filter(it => {
             const areaOk = selectedArea === "ALL" || it.area === selectedArea;
             if (!areaOk) return false;
+            if (onlyRisk && !isHighRiskItem(it.title)) return false;
             if (!q) return true;
             const hay = norm(`#${o.num} ${o.num} ${o.dmn} ${o.cliente} ${it.sku} ${it.title} ${it.area}`);
             return hay.includes(q);
@@ -831,16 +923,17 @@
           <div class="order-head">
             <div class="order-title">
               ${o.num ? `<span class="order-num-badge">#${o.num}</span>` : `<span class="order-num-badge" style="background:#374151;">Sin #</span>`}
-              ${o.dmn ? o.dmn : ""}
-              ${o.cliente ? " — " + o.cliente : ""}
+              ${o.dmn ? escapeHtml(o.dmn) : ""}
+              ${o.cliente ? " — " + escapeHtml(o.cliente) : ""}
             </div>
-            <div class="order-meta">${o.ruta ? "Ruta " + o.ruta : ""} · ${o.visibleItems.length} productos</div>
+            <div class="order-meta">${o.ruta ? "Ruta " + escapeHtml(o.ruta) : ""} · ${o.visibleItems.length} productos</div>
           </div>
           ${o.visibleItems.map(it => {
             const imgUrl = getItemImage(it.sku, it.title);
             const wrapClass = imgUrl ? "thumb-wrap" : "thumb-wrap is-empty";
+            const risk = isHighRiskItem(it.title);
             return `
-              <div class="item-row">
+              <div class="item-row ${risk ? "has-risk" : ""}">
                 <div class="item-left">
                   <div class="${wrapClass}">
                     ${imgUrl ? `<img class="thumb" src="${escapeAttr(imgUrl)}" alt="${escapeAttr(it.sku)}" loading="eager" onerror="this.parentElement.classList.add('is-error')" />` : ""}
@@ -850,11 +943,12 @@
                     <div class="item-tags">
                       <span class="qty">x${it.qty}</span>
                       <span class="area area-${it.area}">${it.area}</span>
+                      ${risk ? `<span class="risk-tag">Revisar variante</span>` : ""}
                     </div>
-                    <div class="item-title">${it.title}</div>
+                    <div class="item-title">${highlightIncidentKeywords(it.title)}</div>
                   </div>
                 </div>
-                <span class="sku">${it.sku}</span>
+                <span class="sku">${escapeHtml(it.sku || "—")}</span>
               </div>
             `;
           }).join("")}
@@ -899,6 +993,12 @@
       }
     });
 
+    onlyRiskBtn.addEventListener("click", () => {
+      onlyRisk = !onlyRisk;
+      onlyRiskBtn.classList.toggle("active", onlyRisk);
+      render();
+    });
+
     toggleMissingBtn.addEventListener("click", () => {
       missingBox.classList.toggle("open");
     });
@@ -928,9 +1028,9 @@
 
     searchEl.addEventListener("input", render);
 
-    document.querySelectorAll("#areaFilters .btn-chip").forEach(btn => {
+    document.querySelectorAll("#areaFilters .btn-chip[data-area]").forEach(btn => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll("#areaFilters .btn-chip").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll("#areaFilters .btn-chip[data-area]").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         selectedArea = btn.dataset.area;
         render();
