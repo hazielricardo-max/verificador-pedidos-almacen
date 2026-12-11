@@ -12,9 +12,6 @@
       --item: #10141d;
       --text: #f3f4f6;
       --muted: #9ca3af;
-      --danger: #ef4444;
-      --warn: #f59e0b;
-      --ok: #10b981;
       --blue: #2563eb;
       --border: #262e3d;
     }
@@ -140,6 +137,17 @@
       color: var(--muted);
       font-size: 0.88rem;
     }
+    pre.debug-box {
+      background: #090c12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.74rem;
+      color: #cbd5e1;
+      overflow-x: auto;
+      max-height: 240px;
+      white-space: pre-wrap;
+    }
   </style>
 </head>
 <body>
@@ -188,6 +196,7 @@
     const pdfEl = document.getElementById("pdfInput");
 
     let orders = [];
+    let lastLines = [];
     let selectedArea = "ALL";
     let selectedRuta = "ALL";
 
@@ -214,10 +223,9 @@
       if (a.includes("frio") || a.includes("frío")) return "FRIO";
       if (a.includes("seco")) return "SECO";
       if (a.includes("fresco")) return "FRESCO";
-      return rawArea.toUpperCase();
+      return String(rawArea || "").toUpperCase();
     }
 
-    // Reconstruye líneas de texto por coordenada Y en cada página del PDF
     async function extractPdfLines(file) {
       const buf = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
@@ -231,7 +239,7 @@
         for (const item of content.items) {
           if (!item.str || !item.str.trim()) continue;
           const x = item.transform[4];
-          const y = Math.round(item.transform[5] * 2) / 2; // agrupa líneas cercanas
+          const y = Math.round(item.transform[5] * 2) / 2;
           if (!rowMap.has(y)) rowMap.set(y, []);
           rowMap.get(y).push({ x, str: item.str.trim() });
         }
@@ -246,64 +254,87 @@
       return lines;
     }
 
-    // Parsea SOLO bloques de pedidos individuales (#N / RUTA X / #DMN...), ignorando concentrado, hojas de ruta y programa
-    function parseOrdersOnly(lines) {
-      const parsed = [];
-      let current = null;
-      let inOrdersZone = false;
+    function parseOrdersFlexible(lines) {
+      const byKey = new Map();
+      let currentKey = "";
+      let pendingNum = "";
+      let pendingRuta = "";
+      let pendingCliente = "";
+      let inIgnoredBlock = false;
+
+      function ensureOrder(key, defaults = {}) {
+        if (!byKey.has(key)) {
+          byKey.set(key, {
+            key,
+            num: defaults.num || "",
+            dmn: defaults.dmn || "",
+            ruta: defaults.ruta || "",
+            cliente: defaults.cliente || "",
+            items: []
+          });
+        } else {
+          const o = byKey.get(key);
+          if (defaults.num && !o.num) o.num = defaults.num;
+          if (defaults.dmn && !o.dmn) o.dmn = defaults.dmn;
+          if (defaults.ruta && !o.ruta) o.ruta = defaults.ruta;
+          if (defaults.cliente && !o.cliente) o.cliente = defaults.cliente;
+        }
+        return byKey.get(key);
+      }
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
 
-        // Secciones que NO sirven
+        // Secciones que no sirven
         if (
-          line.startsWith("ORDEN DE ABASTO") ||
-          line.startsWith("PROGRAMA DE ENTREGA POR RUTA") ||
-          line.startsWith("RECOLECCION POR RUTA") ||
-          line.startsWith("HOJA DE RUTA")
+          /^(ORDEN DE ABASTO|PROGRAMA DE ENTREGA POR RUTA|RECOLECCION POR RUTA|HOJA DE RUTA)\b/i.test(line)
         ) {
-          if (current) {
-            parsed.push(current);
-            current = null;
+          inIgnoredBlock = true;
+          currentKey = "";
+          continue;
+        }
+
+        // Capturar número de pedido suelto (#1, # 6, etc.)
+        const numMatch = line.match(/^#\s*(\d{1,3})$/);
+        if (numMatch) {
+          pendingNum = numMatch[1];
+          if (currentKey) {
+            const cur = byKey.get(currentKey);
+            if (cur && cur.items.length > 0 && cur.num && cur.num !== pendingNum) {
+              currentKey = "";
+            }
           }
-          inOrdersZone = false;
-          continue;
         }
 
-        // Detectar inicio de un pedido individual (ej. "#1", "# 6", "#21", o "RUTA 1" cerca de "#DMN")
-        const hashNumMatch = line.match(/^#\s*(\d{1,3})$/);
-        const nextFew = lines.slice(i, i + 6).join(" ");
-        const hasRutaAndDmn = /\bRUTA\s*([123])\b/i.test(nextFew) && /#DMN\d+/i.test(nextFew);
-
-        if (hashNumMatch && hasRutaAndDmn) {
-          if (current) parsed.push(current);
-          inOrdersZone = true;
-          current = {
-            num: hashNumMatch[1],
-            dmn: "",
-            ruta: "",
-            cliente: "",
-            items: []
-          };
-          continue;
-        }
-
-        if (!inOrdersZone || !current) continue;
-
-        // Extraer #DMN y RUTA si aparecen en la línea
-        const dmnMatch = line.match(/#(DMN\d+)/i);
-        if (dmnMatch && !current.dmn) {
-          current.dmn = "#" + dmnMatch[1].toUpperCase();
-        }
-
+        // Capturar RUTA 1 / 2 / 3
         const rutaMatch = line.match(/\bRUTA\s*([123])\b/i);
-        if (rutaMatch && !current.ruta) {
-          current.ruta = rutaMatch[1];
+        if (rutaMatch) {
+          pendingRuta = rutaMatch[1];
+          if (currentKey && byKey.has(currentKey)) {
+            const cur = byKey.get(currentKey);
+            if (!cur.ruta) cur.ruta = pendingRuta;
+          }
         }
 
-        // Cliente suele aparecer justo antes o después de #DMN / RUTA, sin "Teléfono:" ni dirección/C.P.
+        // Capturar #DMN...
+        const dmnMatch = line.match(/#(DMN\d+)/i);
+        if (dmnMatch) {
+          const dmn = "#" + dmnMatch[1].toUpperCase();
+          inIgnoredBlock = false;
+          currentKey = dmn;
+          ensureOrder(dmn, {
+            num: pendingNum,
+            dmn,
+            ruta: pendingRuta,
+            cliente: pendingCliente
+          });
+          pendingNum = "";
+          pendingCliente = "";
+          continue;
+        }
+
+        // Candidato a nombre de cliente
         if (
-          !current.cliente &&
           !line.includes("#") &&
           !/^RUTA\s*[123]/i.test(line) &&
           !/^Tel[eé]fono:/i.test(line) &&
@@ -311,31 +342,42 @@
           !/^\d{2}\/\d{2}\/\d{4}/.test(line) &&
           !/C\.P\./i.test(line) &&
           !/^(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(line) &&
-          line.length > 2 &&
-          line.length < 60
+          line.length >= 3 &&
+          line.length <= 65
         ) {
-          current.cliente = line;
+          if (currentKey && byKey.has(currentKey) && !byKey.get(currentKey).cliente && byKey.get(currentKey).items.length === 0) {
+            byKey.get(currentKey).cliente = line;
+          } else {
+            pendingCliente = line;
+          }
         }
 
-        // Detectar líneas de producto con SKU (DMN..., CAR..., VER..., FRU..., QUE..., ACE..., AGU..., LEC..., LIM..., COV...)
-        const skuMatch = line.match(/\b([A-Z]{3}\d{4,5})\b/);
-        if (skuMatch) {
+        // Detectar línea de producto con SKU
+        const skuMatch = line.match(/\b([A-Z]{2,4}\d{4,5})\b/);
+        if (skuMatch && !inIgnoredBlock) {
           const sku = skuMatch[1].toUpperCase();
           const areaFound = line.match(/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i);
           const qtyFound = line.match(/(?:^|\s)(\d{1,2})\s+(?=[A-ZÁÉÍÓÚÑa-z])/);
           const area = cleanArea(areaFound ? areaFound[1] : "");
           const qty = qtyFound ? parseInt(qtyFound[1], 10) : 1;
 
-          // Título limpio sin área, cantidad ni SKU
           let title = line
             .replace(/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/gi, " ")
-            .replace(/\b[A-Z]{3}\d{4,5}\b/g, " ")
+            .replace(/\b[A-Z]{2,4}\d{4,5}\b/g, " ")
             .replace(/(?:^|\s)\d{1,2}(?=\s)/g, " ")
             .replace(/\s+/g, " ")
             .trim();
 
           if (!isExcludedItem(area, title)) {
-            current.items.push({
+            if (!currentKey) {
+              currentKey = pendingNum ? `PED_${pendingNum}` : "PED_SIN_DMN";
+            }
+            const target = ensureOrder(currentKey, {
+              num: pendingNum,
+              ruta: pendingRuta,
+              cliente: pendingCliente
+            });
+            target.items.push({
               area,
               qty,
               title: title || sku,
@@ -345,10 +387,7 @@
         }
       }
 
-      if (current) parsed.push(current);
-
-      // Conserva solo pedidos que tengan al menos 1 ítem de CONGELADO, FRÍO o SECO
-      return parsed.filter(o => o.items.length > 0);
+      return Array.from(byKey.values()).filter(o => o.items.length > 0);
     }
 
     function render() {
@@ -369,14 +408,21 @@
         .filter(o => o.visibleItems.length > 0);
 
       if (!filteredOrders.length) {
-        outputEl.innerHTML = `<div class="empty">No hay pedidos que coincidan con el filtro actual.</div>`;
+        const preview = lastLines.slice(0, 45).join("\n") || "Sin texto extraído del PDF.";
+        outputEl.innerHTML = `
+          <div class="empty">
+            No hay pedidos que coincidan con el filtro actual.
+            <div style="margin-top:8px;font-size:0.78rem;color:#cbd5e1;">Muestra de texto leído del PDF (${lastLines.length} líneas):</div>
+            <pre class="debug-box">${preview.replace(/</g, "&lt;")}</pre>
+          </div>
+        `;
         return;
       }
 
       outputEl.innerHTML = filteredOrders.map(o => `
         <div class="order-card">
           <div class="order-head">
-            <div class="order-title">#${o.num} ${o.dmn ? "· " + o.dmn : ""} ${o.cliente ? "— " + o.cliente : ""}</div>
+            <div class="order-title">${o.num ? "#" + o.num + " " : ""}${o.dmn ? "· " + o.dmn : ""} ${o.cliente ? "— " + o.cliente : ""}</div>
             <div class="order-meta">${o.ruta ? "Ruta " + o.ruta : ""} · ${o.visibleItems.length} productos</div>
           </div>
           ${o.visibleItems.map(it => `
@@ -398,8 +444,8 @@
       if (!file) return;
       statusEl.textContent = "Extrayendo pedidos del PDF...";
       try {
-        const lines = await extractPdfLines(file);
-        orders = parseOrdersOnly(lines);
+        lastLines = await extractPdfLines(file);
+        orders = parseOrdersFlexible(lastLines);
         const totalItems = orders.reduce((acc, o) => acc + o.items.length, 0);
         statusEl.textContent = `Listo: ${orders.length} pedidos con ${totalItems} ítems (Congelado/Frío/Seco; sin Fresco ni Ruta Lacustre).`;
         render();
