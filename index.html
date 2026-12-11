@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Verificador de Pedidos (Solo Pedidos)</title>
+  <title>Verificador de Pedidos con Imágenes</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
@@ -102,7 +102,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       background: var(--item);
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -110,14 +110,52 @@
       margin-bottom: 6px;
       font-size: 0.85rem;
     }
-    .item-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .item-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    .thumb {
+      width: 56px;
+      height: 56px;
+      object-fit: cover;
+      border-radius: 8px;
+      background: #1f2937;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .thumb-empty {
+      width: 56px;
+      height: 56px;
+      border-radius: 8px;
+      background: #1f2937;
+      border: 1px dashed #374151;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-align: center;
+      padding: 3px;
+      flex-shrink: 0;
+    }
+    .item-info { min-width: 0; flex: 1; }
+    .item-tags {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 3px;
+    }
     .qty {
       background: #1e293b;
       border: 1px solid #334155;
       border-radius: 6px;
       padding: 2px 7px;
       font-weight: 800;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
     }
     .area {
       font-size: 0.72rem;
@@ -128,7 +166,17 @@
     .area-CONGELADO { background: #1d4ed8; color: #eff6ff; }
     .area-FRIO { background: #0f766e; color: #f0fdfa; }
     .area-SECO { background: #92400e; color: #fffbeb; }
-    .sku { font-family: ui-monospace, monospace; font-size: 0.78rem; color: #93c5fd; }
+    .item-title {
+      font-weight: 600;
+      line-height: 1.25;
+      word-break: break-word;
+    }
+    .sku {
+      font-family: ui-monospace, monospace;
+      font-size: 0.78rem;
+      color: #93c5fd;
+      flex-shrink: 0;
+    }
     .empty {
       background: var(--card);
       border: 1px solid var(--border);
@@ -137,28 +185,21 @@
       color: var(--muted);
       font-size: 0.88rem;
     }
-    pre.debug-box {
-      background: #090c12;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-      font-size: 0.74rem;
-      color: #cbd5e1;
-      overflow-x: auto;
-      max-height: 240px;
-      white-space: pre-wrap;
-    }
   </style>
 </head>
 <body>
   <h1>Verificador de Pedidos (Solo Pedidos)</h1>
-  <p class="sub">Ignora concentrado, hojas de ruta y programa. Muestra solo CONGELADO, FRÍO y SECO (sin FRESCO ni Ruta Lacustre).</p>
+  <p class="sub">Muestra CONGELADO, FRÍO y SECO con foto por SKU (sin FRESCO ni Ruta Lacustre).</p>
 
   <div class="panel">
     <div class="grid-inputs">
       <div class="file-box">
-        <label for="pdfInput">PDF Diario de Pedidos</label>
+        <label for="pdfInput">1. PDF Diario de Pedidos</label>
         <input type="file" id="pdfInput" accept="application/pdf" />
+      </div>
+      <div class="file-box">
+        <label for="imgJsonInput">2. Cargar JSON ligero de imágenes (opcional, solo SKU -> URL)</label>
+        <input type="file" id="imgJsonInput" accept=".json,application/json" />
       </div>
       <div class="file-box">
         <input type="search" id="searchInput" placeholder="Buscar por #pedido, #DMN, cliente, SKU o producto..." />
@@ -190,13 +231,70 @@
         "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     }
 
+    // Catálogo base de imágenes por SKU (puedes agregar más aquí o cargar un JSON ligero desde la app)
+    const BASE_IMAGES = {
+      "DMN03982": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/panque-de-carbon-activado-sin-gluten-200g-pan-valle.png",
+      "DMN04109": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/molida-de-res-con-higado-y-corazon-organicos-de-pastoreo-500g-santa-pradera-1257369823.png?v=1789082886",
+      "DMN04148": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/datil-agroecologico-con-hueso-150g-el-huerto-de-carmen-1265777364.png?v=1793884327",
+      "DMN03324": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/huevo-de-libre-pastoreo-12-piezas-los-camperos.png",
+      "DMN00458": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/higado-y-corazon-de-pollo-organico-500g-santa-pradera.png",
+      "DMN00689": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/patas-de-pollo-organico-500g-santa-pradera.png",
+      "DMN00461": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/piernas-de-pollo-organico-500g-santa-pradera.png",
+      "CAR1016":  "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/hamburguesas-de-sirloin-100-pastoreo-4-piezas-la-rumorosa.png",
+      "DMN03381": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/hamburguesas-de-pollo-organico-4-piezas-el-tio-organico.png",
+      "DMN01790": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/molida-de-pavo-natural-500g-granja-cocotla.png",
+      "DMN01791": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/pavo-natural-en-trozos-500g-granja-cocotla.png",
+      "DMN02610": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/albondigas-de-pollo-organico-500g-indomitus.png",
+      "DMN02841": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/fajitas-de-pechuga-de-pollo-organico-500g-indomitus.png",
+      "DMN02128": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/pechuga-de-pollo-organico-con-hueso-indomitus.png",
+      "DMN02321": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/trucha-salmonada-con-piel-350g-neminatura.png",
+      "DMN03743": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/caldo-de-huesos-de-res-800ml-la-cocina-de-galia.png",
+      "DMN02143": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/suavizante-ecologico-para-ropa-5l-biogar.png",
+      "LIM1010":  "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/detergente-ecologico-de-lavanda-5l-biogar.png",
+      "DMN02243": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/mermelada-de-golden-berry-organica-270g-rancho-tepetzintla.png",
+      "AGU1001":  "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/agua-de-coco-organica-500ml-villa-de-patos.png",
+      "ACE1006":  "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/mayonesa-con-huevo-de-pastoreo-villa-de-patos.png",
+      "DMN03884": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/kombucha-organica-jengibre-1l-la-semilla-colectivo.png",
+      "DMN02312": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/requeson-de-vaca-a2-480g-la-factoria.png",
+      "DMN02313": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/queso-cottage-de-vaca-a2-480g-la-factoria.png",
+      "DMN02597": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/leche-entera-de-vaca-a2-1l-la-factoria.png",
+      "DMN00457": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/milanesa-de-pollo-de-pastoreo-500g-santa-pradera.png",
+      "DMN00462": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/pechuga-de-pollo-de-pastoreo-sin-hueso-400g-santa-pradera-1257370042.png?v=1788795371",
+      "DMN00459": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/molida-de-pollo-de-pastoreo-500g-santa-pradera.png",
+      "DMN03659": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/molida-de-ternera-organica-500g-indomitus.png",
+      "DMN04015": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/chicharron-de-cerdo-de-pastoreo-300g-rancho-risueno.png",
+      "DMN01707": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/caldo-de-hueso-de-pollo-de-pastoreo-500ml-santa-pradera.png",
+      "CAR1012":  "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/bistec-de-lomo-de-res-de-pastoreo-500g-la-rumorosa-1254032425.png?v=1786596011",
+      "DMN02814": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/cerdo-al-pastor-organico-500g-sabio.png",
+      "DMN02817": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/milanesa-cerdo-organico-500g-sabio-1254247740.png?v=1786841526",
+      "DMN02840": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/milanesa-de-pechuga-de-pollo-organico-500g-indomitus.png",
+      "DMN00460": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/DILMUN-pierna-muslo-pollo-organico-pastoreo-sin-hormonas-2.png?v=1788784932",
+      "DMN03969": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/caldo-de-huesos-de-pavo-800ml-la-cocina-de-galia.png"
+    };
+
+    const IMG_STORAGE_KEY = "verificador_imagenes_sku_v1";
+    let imageMap = { ...BASE_IMAGES };
+
+    try {
+      const savedImgs = localStorage.getItem(IMG_STORAGE_KEY);
+      if (savedImgs) {
+        const parsedImgs = JSON.parse(savedImgs);
+        if (parsedImgs && typeof parsedImgs === "object") {
+          for (const [k, v] of Object.entries(parsedImgs)) {
+            if (!k || !v) continue;
+            imageMap[String(k).trim().toUpperCase()] = typeof v === "string" ? v : (v.i || v.img || v.url || "");
+          }
+        }
+      }
+    } catch (_) {}
+
     const statusEl = document.getElementById("status");
     const outputEl = document.getElementById("output");
     const searchEl = document.getElementById("searchInput");
     const pdfEl = document.getElementById("pdfInput");
+    const imgJsonEl = document.getElementById("imgJsonInput");
 
     let orders = [];
-    let lastLines = [];
     let selectedArea = "ALL";
     let selectedRuta = "ALL";
 
@@ -226,6 +324,10 @@
       return String(rawArea || "").toUpperCase();
     }
 
+    function getSkuImage(sku) {
+      return imageMap[String(sku || "").trim().toUpperCase()] || "";
+    }
+
     async function extractPdfLines(file) {
       const buf = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
@@ -252,6 +354,17 @@
         }
       }
       return lines;
+    }
+
+    function isLikelyCliente(line) {
+      if (!line || line.length < 3 || line.length > 55) return false;
+      if (line.includes("#") || line.includes("|")) return false;
+      if (/^(RUTA\s*[123]|Tel[eé]fono:|C\.P\.|CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(line)) return false;
+      if (/^\d{2}:\d{2}-\d{2}:\d{2}/.test(line) || /^\d{2}\/\d{2}\/\d{4}/.test(line)) return false;
+      // Evita líneas tipo "C 2 2 1 FRIO 2 Queso..."
+      if (/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(line)) return false;
+      if (/\b[A-Z]{2,4}\d{4,5}\b/.test(line)) return false;
+      return true;
     }
 
     function parseOrdersFlexible(lines) {
@@ -285,16 +398,12 @@
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
 
-        // Secciones que no sirven
-        if (
-          /^(ORDEN DE ABASTO|PROGRAMA DE ENTREGA POR RUTA|RECOLECCION POR RUTA|HOJA DE RUTA)\b/i.test(line)
-        ) {
+        if (/^(ORDEN DE ABASTO|PROGRAMA DE ENTREGA POR RUTA|RECOLECCION POR RUTA|HOJA DE RUTA)\b/i.test(line)) {
           inIgnoredBlock = true;
           currentKey = "";
           continue;
         }
 
-        // Capturar número de pedido suelto (#1, # 6, etc.)
         const numMatch = line.match(/^#\s*(\d{1,3})$/);
         if (numMatch) {
           pendingNum = numMatch[1];
@@ -306,7 +415,6 @@
           }
         }
 
-        // Capturar RUTA 1 / 2 / 3
         const rutaMatch = line.match(/\bRUTA\s*([123])\b/i);
         if (rutaMatch) {
           pendingRuta = rutaMatch[1];
@@ -316,7 +424,6 @@
           }
         }
 
-        // Capturar #DMN...
         const dmnMatch = line.match(/#(DMN\d+)/i);
         if (dmnMatch) {
           const dmn = "#" + dmnMatch[1].toUpperCase();
@@ -333,18 +440,7 @@
           continue;
         }
 
-        // Candidato a nombre de cliente
-        if (
-          !line.includes("#") &&
-          !/^RUTA\s*[123]/i.test(line) &&
-          !/^Tel[eé]fono:/i.test(line) &&
-          !/^\d{2}:\d{2}-\d{2}:\d{2}/.test(line) &&
-          !/^\d{2}\/\d{2}\/\d{4}/.test(line) &&
-          !/C\.P\./i.test(line) &&
-          !/^(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(line) &&
-          line.length >= 3 &&
-          line.length <= 65
-        ) {
+        if (isLikelyCliente(line)) {
           if (currentKey && byKey.has(currentKey) && !byKey.get(currentKey).cliente && byKey.get(currentKey).items.length === 0) {
             byKey.get(currentKey).cliente = line;
           } else {
@@ -352,7 +448,6 @@
           }
         }
 
-        // Detectar línea de producto con SKU
         const skuMatch = line.match(/\b([A-Z]{2,4}\d{4,5})\b/);
         if (skuMatch && !inIgnoredBlock) {
           const sku = skuMatch[1].toUpperCase();
@@ -408,14 +503,7 @@
         .filter(o => o.visibleItems.length > 0);
 
       if (!filteredOrders.length) {
-        const preview = lastLines.slice(0, 45).join("\n") || "Sin texto extraído del PDF.";
-        outputEl.innerHTML = `
-          <div class="empty">
-            No hay pedidos que coincidan con el filtro actual.
-            <div style="margin-top:8px;font-size:0.78rem;color:#cbd5e1;">Muestra de texto leído del PDF (${lastLines.length} líneas):</div>
-            <pre class="debug-box">${preview.replace(/</g, "&lt;")}</pre>
-          </div>
-        `;
+        outputEl.innerHTML = `<div class="empty">No hay pedidos que coincidan con el filtro actual.</div>`;
         return;
       }
 
@@ -425,29 +513,67 @@
             <div class="order-title">${o.num ? "#" + o.num + " " : ""}${o.dmn ? "· " + o.dmn : ""} ${o.cliente ? "— " + o.cliente : ""}</div>
             <div class="order-meta">${o.ruta ? "Ruta " + o.ruta : ""} · ${o.visibleItems.length} productos</div>
           </div>
-          ${o.visibleItems.map(it => `
-            <div class="item-row">
-              <div class="item-left">
-                <span class="qty">x${it.qty}</span>
-                <span class="area area-${it.area}">${it.area}</span>
-                <span>${it.title}</span>
+          ${o.visibleItems.map(it => {
+            const imgUrl = getSkuImage(it.sku);
+            const imgHtml = imgUrl
+              ? `<img class="thumb" src="${imgUrl}" alt="${it.sku}" loading="lazy" onerror="this.outerHTML='<div class=\\'thumb-empty\\'>Sin foto</div>'" />`
+              : `<div class="thumb-empty">Sin foto</div>`;
+            return `
+              <div class="item-row">
+                <div class="item-left">
+                  ${imgHtml}
+                  <div class="item-info">
+                    <div class="item-tags">
+                      <span class="qty">x${it.qty}</span>
+                      <span class="area area-${it.area}">${it.area}</span>
+                    </div>
+                    <div class="item-title">${it.title}</div>
+                  </div>
+                </div>
+                <span class="sku">${it.sku}</span>
               </div>
-              <span class="sku">${it.sku}</span>
-            </div>
-          `).join("")}
+            `;
+          }).join("")}
         </div>
       `).join("");
     }
+
+    imgJsonEl.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || "{}"));
+          let added = 0;
+          for (const [k, v] of Object.entries(parsed || {})) {
+            if (!k) continue;
+            const url = typeof v === "string" ? v : (v && (v.i || v.img || v.url)) || "";
+            if (url) {
+              imageMap[String(k).trim().toUpperCase()] = url;
+              added++;
+            }
+          }
+          try { localStorage.setItem(IMG_STORAGE_KEY, JSON.stringify(imageMap)); } catch (_) {}
+          statusEl.textContent = `Imágenes actualizadas (${added} SKUs cargados). Total en memoria: ${Object.keys(imageMap).length}.`;
+          if (orders.length) render();
+        } catch (_) {
+          statusEl.textContent = "El JSON de imágenes no es válido.";
+        }
+      };
+      reader.readAsText(file, "UTF-8");
+    });
 
     pdfEl.addEventListener("change", async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       statusEl.textContent = "Extrayendo pedidos del PDF...";
       try {
-        lastLines = await extractPdfLines(file);
-        orders = parseOrdersFlexible(lastLines);
+        const lines = await extractPdfLines(file);
+        orders = parseOrdersFlexible(lines);
         const totalItems = orders.reduce((acc, o) => acc + o.items.length, 0);
-        statusEl.textContent = `Listo: ${orders.length} pedidos con ${totalItems} ítems (Congelado/Frío/Seco; sin Fresco ni Ruta Lacustre).`;
+        const withImg = orders.reduce((acc, o) => acc + o.items.filter(it => !!getSkuImage(it.sku)).length, 0);
+        statusEl.textContent = `Listo: ${orders.length} pedidos · ${totalItems} ítems (${withImg} con foto por SKU).`;
         render();
       } catch (err) {
         statusEl.textContent = "Error al leer el PDF: " + (err && err.message ? err.message : "formato no válido");
