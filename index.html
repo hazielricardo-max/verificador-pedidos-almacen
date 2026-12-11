@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Verificador Visual - Congelado, Frío y Seco</title>
+  <title>Verificador de Pedidos (Solo Pedidos)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
@@ -56,7 +56,7 @@
       color: var(--text);
       font-size: 0.86rem;
     }
-    .tabs, .filters {
+    .filters {
       display: flex;
       gap: 6px;
       margin-top: 10px;
@@ -77,63 +77,61 @@
       border-color: var(--blue);
       color: #fff;
     }
-    .btn-chip.tab-alert.active {
-      background: #b91c1c;
-      border-color: #b91c1c;
-    }
     .status {
       margin-top: 8px;
       font-size: 0.82rem;
       color: var(--muted);
     }
-    .prod-card {
+    .order-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .order-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+    }
+    .order-title { font-size: 0.96rem; font-weight: 800; }
+    .order-meta { font-size: 0.8rem; color: var(--muted); }
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
       background: var(--item);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      margin-bottom: 8px;
-      display: flex;
-      gap: 10px;
-      align-items: center;
-    }
-    .prod-img {
-      width: 68px;
-      height: 68px;
-      object-fit: cover;
       border-radius: 8px;
-      background: #1f2937;
-      border: 1px solid var(--border);
-      flex-shrink: 0;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      font-size: 0.85rem;
     }
-    .prod-img-placeholder {
-      width: 68px;
-      height: 68px;
-      border-radius: 8px;
-      background: #1f2937;
-      border: 1px dashed var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.7rem;
-      color: var(--muted);
-      text-align: center;
-      padding: 4px;
-      flex-shrink: 0;
+    .item-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .qty {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-weight: 800;
+      font-size: 0.8rem;
     }
-    .badge {
+    .area {
+      font-size: 0.72rem;
+      font-weight: 800;
       padding: 2px 7px;
       border-radius: 999px;
-      font-size: 0.74rem;
-      font-weight: 800;
-      background: #374151;
-      color: #f3f4f6;
-      display: inline-block;
-      margin-bottom: 4px;
     }
-    .prod-title {
-      font-size: 0.88rem;
-      font-weight: 600;
-    }
+    .area-CONGELADO { background: #1d4ed8; color: #eff6ff; }
+    .area-FRIO { background: #0f766e; color: #f0fdfa; }
+    .area-SECO { background: #92400e; color: #fffbeb; }
+    .sku { font-family: ui-monospace, monospace; font-size: 0.78rem; color: #93c5fd; }
     .empty {
       background: var(--card);
       border: 1px solid var(--border);
@@ -145,31 +143,22 @@
   </style>
 </head>
 <body>
-  <h1>Verificador Visual de Pedidos</h1>
-  <p class="sub">Solo CONGELADO, FRÍO y SECO · Sin FRESCO ni Ruta Lacustre · Imágenes integradas.</p>
+  <h1>Verificador de Pedidos (Solo Pedidos)</h1>
+  <p class="sub">Ignora concentrado, hojas de ruta y programa. Muestra solo CONGELADO, FRÍO y SECO (sin FRESCO ni Ruta Lacustre).</p>
 
   <div class="panel">
     <div class="grid-inputs">
       <div class="file-box">
-        <label for="pdfInput">Diario de Pedidos en PDF</label>
+        <label for="pdfInput">PDF Diario de Pedidos</label>
         <input type="file" id="pdfInput" accept="application/pdf" />
       </div>
       <div class="file-box">
-        <label for="csvInput">Actualizar catálogo CSV de Shopify (opcional)</label>
-        <input type="file" id="csvInput" accept=".csv,text/csv" />
+        <input type="search" id="searchInput" placeholder="Buscar por #pedido, #DMN, cliente, SKU o producto..." />
       </div>
-      <div class="file-box">
-        <input type="search" id="searchInput" placeholder="Buscar por #pedido, folio, SKU, cliente o producto..." />
-      </div>
-    </div>
-
-    <div class="tabs" id="viewTabs">
-      <button class="btn-chip tab-alert active" data-tab="alerts">⚠️ Alertas Críticas</button>
-      <button class="btn-chip" data-tab="all">📋 Lista Completa</button>
     </div>
 
     <div class="filters" id="areaFilters">
-      <button class="btn-chip active" data-area="ALLOWED">Congelado + Frío + Seco</button>
+      <button class="btn-chip active" data-area="ALL">Todo (Congelado + Frío + Seco)</button>
       <button class="btn-chip" data-area="CONGELADO">Congelado</button>
       <button class="btn-chip" data-area="FRIO">Frío</button>
       <button class="btn-chip" data-area="SECO">Seco</button>
@@ -182,7 +171,7 @@
       <button class="btn-chip" data-ruta="3">Ruta 3</button>
     </div>
 
-    <div id="status" class="status">Cargando catálogo...</div>
+    <div id="status" class="status">Sube tu PDF diario para extraer los pedidos.</div>
   </div>
 
   <div id="output"></div>
@@ -193,293 +182,251 @@
         "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     }
 
-    const EMBEDDED_CATALOG = {
-      "DMN04185": {"t": "Semilla de girasol orgánica pelada 250g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/semilla-de-girasol-organica-pelada-250g-el-huerto-de-carmen-1267693926.png?v=1794953590"},
-      "DMN04184": {"t": "Pimienta orgánica molida 65g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/pimienta-organica-molida-65g-el-huerto-de-carmen-1268252902.png?v=1794967989"},
-      "DMN04183": {"t": "Albahaca orgánica 20g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/albahaca-organica-20g-el-huerto-de-carmen-1267693925.png?v=1794953649"},
-      "DMN04182": {"t": "Ajonjolí blanco orgánico 70g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/ajonjoli-blanco-organico-70g-el-huerto-de-carmen-1268252907.png?v=1794968049"},
-      "DMN04181": {"t": "Salvia orgánica 10g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/salvia-organica-10g-el-huerto-de-carmen-1268252899.png?v=1794968109"},
-      "DMN04180": {"t": "Cilantro orgánico 15g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/cilantro-organico-15g-el-huerto-de-carmen-1268252903.png?v=1794968170"},
-      "DMN04179": {"t": "Perejil orgánico 20g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/perejil-organico-20g-el-huerto-de-carmen-1268252896.png?v=1794968229"},
-      "DMN04178": {"t": "Orégano orgánico 25g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/oregano-organico-25g-el-huerto-de-carmen-1268252897.png?v=1794968290"},
-      "DMN04177": {"t": "Linaza agroecológica 400g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/linaza-agroecologica-400g-el-huerto-de-carmen-1267693928.png?v=1794960791"},
-      "DMN04176": {"t": "Jengibre orgánico 50g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/jengibre-organico-50g-el-huerto-de-carmen-1267693927.png?v=1794968351"},
-      "DMN04175": {"t": "Garbanzo orgánico 500g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/garbanzo-organico-500g-el-huerto-de-carmen-1268252895.png?v=1794968409"},
-      "DMN04174": {"t": "Frijol bayo orgánico 1kg | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/frijol-bayo-organico-1kg-el-huerto-de-carmen-1268252894.png?v=1795025591"},
-      "DMN04173": {"t": "Epazote orgánico 30g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/epazote-organico-30g-el-huerto-de-carmen-1268252898.png?v=1794968471"},
-      "DMN04172": {"t": "Cúrcuma orgánica 55g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/curcuma-organica-55g-el-huerto-de-carmen-1268252900.png?v=1794968530"},
-      "DMN04171": {"t": "Canela orgánica molida 50g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/canela-organica-molida-50g-el-huerto-de-carmen-1268252906.png?v=1794968588"},
-      "DMN04170": {"t": "Coco rallado orgánico 250g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/arroz-blanco-organico-1kg-el-huerto-de-carmen-1267693932.png?v=1794960972"},
-      "DMN04169": {"t": "Clavo agroecológico 45g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/clavo-agroecologico-45g-el-huerto-de-carmen-1268252901.png?v=1794968651"},
-      "DMN04168": {"t": "Cacahuate semitostado orgánico 400g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/cacahuate-semitostado-organico-400g-el-huerto-de-carmen-1267693930.png?v=1794960848"},
-      "DMN04167": {"t": "Arroz integral orgánico 1kg | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/arroz-integral-organico-1kg-el-huerto-de-carmen-1268252905.png?v=1794968710"},
-      "DMN04166": {"t": "Amaranto inflado orgánico 150g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/amaranto-inflado-organico-150g-el-huerto-de-carmen-1268252904.png?v=1794968769"},
-      "DMN04165": {"t": "Frijol negro orgánico 1kg | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/frijol-negro-organico-1kg-el-huerto-de-carmen-1267693931.png?v=1794960912"},
-      "DMN04164": {"t": "Arroz blanco orgánico 1kg | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/arroz-blanco-organico-1kg-el-huerto-de-carmen-1268801461.jpg?v=1795205590"},
-      "DMN04158": {"t": "Sazonador con hígado de res de pastoreo 200g | HEALING", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/sazonador-con-higado-de-res-de-pastoreo-200g-healing-1266822434.png?v=1794301026"},
-      "DMN04157": {"t": "Stevia agroecológica 50g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/stevia-agroecologica-50g-el-huerto-de-carmen-1265777362.png?v=1793884327"},
-      "DMN04156": {"t": "Azúcar de coco agroecológica 300g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/azucar-de-coco-agroecologica-300g-el-huerto-de-carmen-1266600143.png?v=1794050108"},
-      "DMN04155": {"t": "Tomillo orgánico 22g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/tomillo-organico-22g-el-huerto-de-carmen-1265777361.png?v=1793884327"},
-      "DMN04154": {"t": "Romero orgánico 35g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/romero-organico-35g-el-huerto-de-carmen-1265777360.png?v=1793884327"},
-      "DMN04153": {"t": "Comino orgánico en polvo 55g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/comino-organico-en-polvo-55g-el-huerto-de-carmen-1265777371.png?v=1793884327"},
-      "DMN04152": {"t": "Laurel orgánico 5g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/laurel-organico-5g-el-huerto-de-carmen-1265777368.png?v=1793884327"},
-      "DMN04151": {"t": "Cebolla orgánica en polvo 70g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/cebolla-organica-en-polvo-70g-el-huerto-de-carmen-1265929641.png?v=1793884327"},
-      "DMN04150": {"t": "Ajo orgánico en polvo 70g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/ajo-organico-en-polvo-70g-el-huerto-de-carmen-1265777370.png?v=1793884327"},
-      "DMN04149": {"t": "Flor de jamaica orgánica 200g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/flor-de-jamaica-organica-200g-el-huerto-de-carmen-1265777363.png?v=1793884327"},
-      "DMN04148": {"t": "Dátil agroecológico con hueso 150g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/datil-agroecologico-con-hueso-150g-el-huerto-de-carmen-1265777364.png?v=1793884327"},
-      "DMN04147": {"t": "Maíz palomero orgánico 500g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/maiz-palomero-organico-500g-el-huerto-de-carmen-1265777365.png?v=1793884328"},
-      "DMN04146": {"t": "Quinoa blanca orgánica 500g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/quinoa-blanca-organica-500g-el-huerto-de-carmen-1265777366.png?v=1793884328"},
-      "DMN04145": {"t": "Chía orgánica 400g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/chia-organica-400g-el-huerto-de-carmen-1265777367.png?v=1793884327"},
-      "DMN04144": {"t": "Lenteja orgánica 500g | El Huerto de Carmen", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/lenteja-organica-500g-el-huerto-de-carmen-1265777372.png?v=1793884327"},
-      "DMN04143": {"t": "Frijol bayo orgánico 1kg | Sanomundo", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/frijol-bayo-organico-1kg-sanomundo-1264126603.png?v=1794050108"},
-      "DMN04142": {"t": "Frijol negro orgánico 1kg | Sanomundo", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/frijol-negro-organico-1kg-sanomundo-1264126602.png?v=1794050107"},
-      "DMN04141": {"t": "Cebada perla 1kg | Sanomundo", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/cebada-perla-1kg-sanomundo-1264126601.png?v=1794050108"},
-      "DMN04140": {"t": "Garbanzo orgánico 500g | Sanomundo", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/garbanzo-organico-500g-sanomundo-1264126595.png?v=1794050108"},
-      "DMN04139": {"t": "Arroz blanco orgánico 1kg | Sanomundo", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/arroz-blanco-organico-1kg-sanomundo-1264126600.png?v=1794050108"},
-      "DMN04138": {"t": "Amaranto inflado orgánico 500g | Sanomundo", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/amaranto-inflado-organico-500g-sanomundo-1264126599.png?v=1794050108"},
-      "DMN04137": {"t": "Hojuelas de maíz sin azúcar 500g | Sanomundo", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/hojuela-de-maiz-sin-azucar-500g-sanomundo-1264126597.png?v=1794050108"},
-      "DMN04134": {"t": "Infusión masala chai 50g en Lata | OHA", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/infusion-masala-chai-50g-en-lata-oha-1264236295.jpg?v=1792786388"},
-      "DMN04133": {"t": "Infusión rooibos toronjil 50g en lata | OHA", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/infusion-rooibos-toronjil-50g-en-lata-oha-1264236294.jpg?v=1792786448"},
-      "DMN04132": {"t": "Infusión agua dulce 30g en lata | OHA", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/infusion-agua-dulce-30g-en-lata-oha-1264236293.jpg?v=1792786508"},
-      "DMN04131": {"t": "Infusión Tierra Quemada 50 g en Lata | OHA", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/infusion-tierra-quemada-50-g-en-lata-oha-1264236292.jpg?v=1792786568"},
-      "DMN04130": {"t": "Infusión verde limón 50g en lata | OHA", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/infusion-verde-limon-50g-en-lata-oha-1264236291.jpg?v=1792786630"},
-      "DMN04129": {"t": "Suplemento 1ST MILK calostro bovino 120 cápsulas | YEKE", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/suplemento-1st-milk-calostro-bovino-120-capsulas-yeke-1260322602.png?v=1792227191"},
-      "DMN04128": {"t": "Suplemento EVE para mujeres | vísceras de res 180 cápsulas | YEKE", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/suplemento-eve-para-mujeres-visceras-de-res-180-capsulas-yeke-1260322595.png?v=1792227192"},
-      "DMN04127": {"t": "Libro Conociendo a México a través de sus pescados y mariscos", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/libro-conociendo-a-mexico-a-traves-de-sus-pescados-y-mariscos-1259290606.jpg?v=1789755430"},
-      "DMN04126": {"t": "Crema de nuez de la India sin azúcar 230g | LYF Real Snacks", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/spread-de-nuez-de-la-india-230g-lyf-real-snacks-1258517360.png?v=1789741327"},
-      "DMN04125": {"t": "Crema de almendra sin azúcar 230g | LYF Real Snacks", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/spread-de-almendra-230g-lyf-real-snacks-1258517361.png?v=1789741327"},
-      "DMN04124": {"t": "Crema de cacahuate orgánico sin azúcar 230g | LYF Real Snacks", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/spread-cacahuate-organico-230g-lyf-real-snacks-1258517362.png?v=1789741327"},
-      "DMN04123": {"t": "Ghee de pastoreo 200g | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/ghee-mantequilla-mlarificada-de-pastoreo-250g-las-canadas-1258517363.png?v=1790404335"},
-      "DMN04122": {"t": "Leche dorada agroecológica en polvo 250g | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/leche-dorada-golden-milk-agroecologica-polvo-250g-las-canadas-1260322584.png?v=1790735646"},
-      "DMN04121": {"t": "Tintura de saúco Respira libre 30ml | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/respira-libre-tintura-de-sauco-30ml-las-canadas-1257369632.png?v=1790404336"},
-      "DMN04120": {"t": "Café agroecológico en grano enmielado 500g | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/cafe-enmielado-rojo-en-grano-agroecologico-500g-las-canadas-1257369640.png?v=1790404336"},
-      "DMN04119": {"t": "Café agroecológico molido enmielado 500g | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/cafe-enmielado-molido-agroecologico-500g-las-canadas-1260322585.png?v=1790735646"},
-      "DMN04118": {"t": "Mix Immune de shiitake, reishi y hongo del artista 30ml | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/mix-inmune-de-shiitake-reishi-y-hongo-del-artista-3oml-las-canadas-1257369638.png?v=1790404336"},
-      "DMN04117": {"t": "Doble extracto de hongo del artista 30ml | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/doble-extracto-de-hongo-del-artista-30-ml-las-canadas-1257369633.png?v=1790404336"},
-      "DMN04116": {"t": "Doble extracto de reishi 30ml | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/doble-extracto-de-reishi-30ml-las-canadas-1257369631.png?v=1790404337"},
-      "DMN04115": {"t": "Doble extracto de shiitake 30ml | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/doble-extracto-de-shiitake-30-ml-las-canadas-1257369636.png?v=1790404337"},
-      "DMN04114": {"t": "Cúrcuma agroecológica con pimienta negra 80 cápsulas | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/curcuma-con-pimienta-negra-agroecologicas-80-capsulas-las-canadas-1257369641.png?v=1790404336"},
-      "DMN04113": {"t": "Queso Chihuahua de pastoreo 380g | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/queso-chihuahua-maduro-nandi-de-pastoreo-400g-las-canadas-1257369644.png?v=1790404337"},
-      "DMN04112": {"t": "Nuez de macadamia agroecológica entera 250g | Las Cañadas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/DILMUN-nuez-macadamia-agroecologica-la-canada-bosque-niebla.png?v=1790404337"},
-      "DMN04111": {"t": "Miel de abeja pura 1.3kg | La Comandanta", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/miel-de-abeja-100-pura-familiar-1-3kg-la-comandanta-1257369648.png?v=1791400986"},
-      "DMN04110": {"t": "Hogaza campestre familiar orgánica de masa madre 1kg | Nuro", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/hogaza-campestre-familiar-de-masa-madre-organica-1kg-nuro-1257369650.png?v=1790655006"},
-      "DMN04109": {"t": "Molida de res orgánica 100% de pastoreo con hígado y corazón 500g | Santa Pradera", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/molida-de-res-con-higado-y-corazon-organicos-de-pastoreo-500g-santa-pradera-1257369823.png?v=1789082886"},
-      "DMN04108": {"t": "Molida de búfalo orgánico 100% de pastoreo 500g | Santa Pradera", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/molida-95-5-de-bufalo-organico-de-pastoreo-500g-santa-pradera-1257369715.png?v=1788782230"},
-      "DMN04107": {"t": "Milanesa de búfalo orgánico 100% de pastoreo 500g | Santa Pradera", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/bistec-de-lomo-de-res-de-pastoreo-500g-la-rumorosa-1254032425.png?v=1786596011"},
-      "DMN04106": {"t": "Chambarete de búfalo orgánico 100% de pastoreo 1kg | Santa Pradera", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/chambarete-de-res-con-hueso-grass-fed-100-pastoreo-800g-tierra-de-todos-1254052151.png?v=1786679586"},
-      "DMN04105": {"t": "Molida de cerdo de pastoreo megadiverso 500g | Rancho Risueño", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/molida-de-cerdo-de-pastoreo-silvestre-500g-rancho-risueno-1257370072.png?v=1788782418"},
-      "DMN04104": {"t": "Milanesa de cerdo de pastoreo megadiverso 530g | Rancho Risueño", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/milanesa-cerdo-organico-500g-sabio-1254247740.png?v=1786841526"},
-      "DMN04103": {"t": "Manteca de cerdo de pastoreo 400g | La Rumorosa", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/manteca-de-cerdo-de-pastoreo-400g-la-rumorosa-1257369652.png?v=1788782469"},
-      "DMN04102": {"t": "Costilla de cerdo de pastoreo 500g | La Rumorosa", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/costillas-de-cerdo-de-pastoreo-500g-santa-pradera-1254247733.png?v=1786841467"},
-      "DMN04101": {"t": "Pulpa de cerdo de pastoreo 500g | La Rumorosa", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/pulpa-de-cerdo-de-pastoreo-500g-la-rumorosa-1257370071.png?v=1790321355"},
-      "DMN04100": {"t": "Bistec de cerdo de pastoreo 500g | La Rumorosa", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/bistec-de-cerdo-de-pastoreo-500g-santa-pradera-1254247743.png?v=1786841347"},
-      "DMN04099": {"t": "Molida de cerdo de pastoreo 500g | La Rumorosa", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/molida-de-cerdo-de-pastoreo-500g-la-rumorosa-1254243952.png?v=1788782649"},
-      "DMN04097": {"t": "Pepino persa agroecológico - 5 piezas Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/pepino-persa-agroecologico-5-piezas-ruta-lacustre-1257369927.png?v=1788784029"},
-      "DMN04096": {"t": "Espárrago agroecológico - 1 manojo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/esparrago-agroecologico-1-manojo-ruta-lacustre-1257369933.png?v=1788784269"},
-      "DMN04095": {"t": "Berenjena agroecológica - 1 pieza Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/berenjena-agroecologica-1-pieza-ruta-lacustre-1257369931.png?v=1788784508"},
-      "DMN04094": {"t": "Jitomate heirloom agroecológico - 2 piezas Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/jitomate-heirloom-agroecologico-5-piezas-proyecto-distinto-1257369924.png?v=1788779709"},
-      "DMN04093": {"t": "Calabaza amarilla agroecológica - 3 piezas Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/calabaza-amarilla-agroecologica-3-piezas-ruta-lacustre-1257369912.png?v=1788784631"},
-      "DMN04092": {"t": "Calabaza agroecológica redonda - 5 piezas Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/calabaza-agroecologica-redonda-5-piezas-ruta-lacustre-1257369934.png?v=1788784691"},
-      "DMN04091": {"t": "Bulbo de hinojo agroecológico - 1 pieza Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/bulbo-de-hinojo-agroecologico-1-pieza-ruta-lacustre-1257369926.png?v=1788784748"},
-      "DMN04090": {"t": "Pepino agroecológico - 2 piezas Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/pepino-para-ensalada-2-piezas-1257369929.png?v=1788797350"},
-      "DMN04089": {"t": "Jitomate cherry mixto agroecológico - 1 domo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/jitomate-cherry-mix-colores-agroecologico-1-domo-proyecto-distinto-1257369932.png?v=1788779771"},
-      "DMN04088": {"t": "Jitomate cherry agroecológico - 1 domo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/jitomate-cherry-organico-280g-campo-vivo-1257369930.png?v=1788783130"},
-      "DMN04087": {"t": "Pechuga de pollo deshuesada de pastoreo 600g | Vikinga Tropical", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/pechuga-de-pollo-de-pastoreo-sin-hueso-400g-santa-pradera-1257370042.png?v=1788795371"},
-      "DMN04086": {"t": "Pierna y muslo de pollo de pastoreo 600g | Vikinga Tropical", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/DILMUN-pierna-muslo-pollo-organico-pastoreo-sin-hormonas-2.png?v=1788784932"},
-      "DMN04085": {"t": "Alitas de pollo de pastoreo 1kg | Vikinga Tropical", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/alitas-de-pollo-organico-500g-el-tio-organico-1257369676.png?v=1788784451"},
-      "DMN04084": {"t": "Chorizo argentino de cerdo de pastoreo megadiverso 6 piezas | Rancho Risueño", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/chorizo-argentino-de-cerdo-de-pastoreo-silvestre-6-piezas-rancho-risueno-1246190981.jpg?v=1782504850"},
-      "DMN04083": {"t": "Salchicha italiana picante de cerdo de pastoreo megadiverso 6 piezas | Rancho Risueño", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/salchicha-italiana-picante-de-cerdo-pastoreo-silvestre-6-piezas-rancho-risueno-1254245006.png?v=1786841346"},
-      "DMN04082": {"t": "Salchicha de hierbas finas de cerdo criollo de pastoreo megadiverso 6 piezas | Rancho Risueño", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/salchicha-de-hierbas-finas-de-cerdo-criollo-de-pastoreo-silvestre-6-pzas-rancho-risueno-1254245005.png?v=1786841346"},
-      "DMN04081": {"t": "Salchicha de ajo rostizado de cerdo de pastoreo megadiverso 6 piezas | Rancho Risueño", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/salchicha-italiana-res-de-pastoreo-megadiverso-rancho-risueno-1254245004.png?v=1786841346"},
-      "DMN04080": {"t": "Salchicha bratwurst de cerdo de pastoreo megadiverso 6 piezas | Rancho Risueño", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/salchicha-bratwurst-de-cerdo-de-pastoreo-silvestre-6-piezas-rancho-risueno-1254245007.png?v=1786841347"},
-      "DMN04079": {"t": "Alimento cocinado para perros con pollo orgánico 1kg | El Tío Orgánico", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/alimento-cocinado-para-perros-con-pollo-organico-de-libre-pastoreo-1-kg-el-tio-organico-1240905898.jpg?v=1780100110"},
-      "DMN04078": {"t": "Aceite de oliva extra virgen 1L | Trece Lunas", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/aceite-de-oliva-extra-virgen-1lt-trece-lunas-1257369749.png?v=1788784990"},
-      "DMN04077": {"t": "Picadillo de pollo orgánico 2 porciones | El Tío Orgánico", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/picadillo-de-pollo-organico-2-porciones-el-tio-organico-1257369751.jpg?v=1788785051"},
-      "DMN04076": {"t": "Filete de curvina salvaje sin piel Ike-jime 1 porción | Pesca ABC", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/curvina-salvaje-ike-jime-en-filete-sin-piel-1-porcion-pesca-abc-1257370027.png?v=1788785108"},
-      "DMN04075": {"t": "Zanahorias arcoíris agroecológicas – 1 manojo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/zanahoria-agroecologica-baby-mix-1-manojo-proyecto-distinto-1257369925.png?v=1788779531"},
-      "DMN04074": {"t": "Mezcla de brotes agroecológicos para sandwich – 1 domo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/mezcla-de-brotes-agroecologicos-para-sandwich-1-domo-ruta-lacustre-1257369935.png?v=1788785168"},
-      "DMN04073": {"t": "Setas agroecológicas - 2 porciónes Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/setas-agroecologicas-2-porciones-ruta-lacustre-1257369913.png?v=1788785231"},
-      "DMN04072": {"t": "Ensalada chinampera lista para comer - 4 porciones Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/ensalada-chinampera-lista-para-comer-4-porciones-ruta-lacustre-1257369928.png?v=1788785289"},
-      "DMN04071": {"t": "Mezcla de lechugas chinamperas lista para comer - 4 porciones Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/mezcla-de-lechugas-chinamperas-lista-para-comer-4-porciones-ruta-lacustre-1257369914.png?v=1788785651"},
-      "DMN04070": {"t": "Espinaca baby agroecológica lista para comer - 4 porciones Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/espinaca-baby-agroecologica-lista-para-comer-4-porciones-ruta-lacustre-1257370001.png?v=1788785889"},
-      "DMN04069": {"t": "Betabel arcoíris agroecológico – 1 manojo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/betabel-arcoiris-agroecologico-1-manojo-ruta-lacustre-1257370002.png?v=1788786309"},
-      "DMN04068": {"t": "Mix de kale agroecológico – 1 manojo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/mix-de-kale-agroecologico-1-manojo-ruta-lacustre-1257369999.png?v=1788786370"},
-      "DMN04067": {"t": "Jitomate saladette agroecológico – 6 piezas Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/jitomate-saladette-agroecologico-6-piezas-proyecto-distinto-1257369974.png?v=1788779590"},
-      "DMN04066": {"t": "Perejil agroecológico – 1 manojo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/perejil-agroecologico-1-manojo-ruta-lacustre-1257369915.png?v=1788786490"},
-      "DMN04065": {"t": "Espinaca agroecológica - 1 manojo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/espinaca-agroecologica-1-manojo-ruta-lacustre-1257369995.png?v=1788786550"},
-      "DMN04064": {"t": "Cilantro agroecológico – 1 manojo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/cilantro-agroecologico-1-manojo-ruta-lacustre-1257369916.png?v=1788786790"},
-      "DMN04063": {"t": "Cebolla blanca agroecológica - 2 piezas Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/cebolla-organica-blanca-500g-la-pausa-1257369911.png?v=1788779471"},
-      "DMN04062": {"t": "Betabel rojo agroecológico – 1 manojo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/betabel-rojo-agroecologico-1-manojo-ruta-lacustre-1257370000.png?v=1788786909"},
-      "DMN04061": {"t": "Arúgula baby agroecológica – 1 manojo Ruta Lacustre", "i": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/arugula-baby-agroecologica-1-manojo-ruta-lacustre-1257369997.png?v=1788786970"}
-    };
-
-    const STORAGE_KEY = "verificador_catalogo_shopify_v1";
-    let catalog = { ...EMBEDDED_CATALOG };
-
     const statusEl = document.getElementById("status");
     const outputEl = document.getElementById("output");
     const searchEl = document.getElementById("searchInput");
-    const csvEl = document.getElementById("csvInput");
+    const pdfEl = document.getElementById("pdfInput");
 
-    function parseCSVLine(line, delimiter = ",") {
-      const result = [];
-      let current = "";
-      let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"') {
-          if (inQuotes && line[i + 1] === '"') {
-            current += '"';
-            i++;
-          } else {
-            inQuotes = !inQuotes;
+    let orders = [];
+    let selectedArea = "ALL";
+    let selectedRuta = "ALL";
+
+    function norm(s) {
+      return String(s || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function isExcludedItem(area, title) {
+      const a = norm(area);
+      const t = norm(title);
+      if (a === "fresco") return true;
+      if (t.includes("ruta lacustre") || t.includes("dilmun frescos")) return true;
+      return false;
+    }
+
+    function cleanArea(rawArea) {
+      const a = norm(rawArea);
+      if (a.includes("congelado")) return "CONGELADO";
+      if (a.includes("frio") || a.includes("frío")) return "FRIO";
+      if (a.includes("seco")) return "SECO";
+      if (a.includes("fresco")) return "FRESCO";
+      return rawArea.toUpperCase();
+    }
+
+    // Reconstruye líneas de texto por coordenada Y en cada página del PDF
+    async function extractPdfLines(file) {
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      const lines = [];
+
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+
+        const rowMap = new Map();
+        for (const item of content.items) {
+          if (!item.str || !item.str.trim()) continue;
+          const x = item.transform[4];
+          const y = Math.round(item.transform[5] * 2) / 2; // agrupa líneas cercanas
+          if (!rowMap.has(y)) rowMap.set(y, []);
+          rowMap.get(y).push({ x, str: item.str.trim() });
+        }
+
+        const sortedYs = Array.from(rowMap.keys()).sort((a, b) => b - a);
+        for (const y of sortedYs) {
+          const parts = rowMap.get(y).sort((a, b) => a.x - b.x).map(o => o.str);
+          const line = parts.join(" ").replace(/\s+/g, " ").trim();
+          if (line) lines.push(line);
+        }
+      }
+      return lines;
+    }
+
+    // Parsea SOLO bloques de pedidos individuales (#N / RUTA X / #DMN...), ignorando concentrado, hojas de ruta y programa
+    function parseOrdersOnly(lines) {
+      const parsed = [];
+      let current = null;
+      let inOrdersZone = false;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+
+        // Secciones que NO sirven
+        if (
+          line.startsWith("ORDEN DE ABASTO") ||
+          line.startsWith("PROGRAMA DE ENTREGA POR RUTA") ||
+          line.startsWith("RECOLECCION POR RUTA") ||
+          line.startsWith("HOJA DE RUTA")
+        ) {
+          if (current) {
+            parsed.push(current);
+            current = null;
           }
-        } else if (ch === delimiter && !inQuotes) {
-          result.push(current);
-          current = "";
-        } else {
-          current += ch;
+          inOrdersZone = false;
+          continue;
+        }
+
+        // Detectar inicio de un pedido individual (ej. "#1", "# 6", "#21", o "RUTA 1" cerca de "#DMN")
+        const hashNumMatch = line.match(/^#\s*(\d{1,3})$/);
+        const nextFew = lines.slice(i, i + 6).join(" ");
+        const hasRutaAndDmn = /\bRUTA\s*([123])\b/i.test(nextFew) && /#DMN\d+/i.test(nextFew);
+
+        if (hashNumMatch && hasRutaAndDmn) {
+          if (current) parsed.push(current);
+          inOrdersZone = true;
+          current = {
+            num: hashNumMatch[1],
+            dmn: "",
+            ruta: "",
+            cliente: "",
+            items: []
+          };
+          continue;
+        }
+
+        if (!inOrdersZone || !current) continue;
+
+        // Extraer #DMN y RUTA si aparecen en la línea
+        const dmnMatch = line.match(/#(DMN\d+)/i);
+        if (dmnMatch && !current.dmn) {
+          current.dmn = "#" + dmnMatch[1].toUpperCase();
+        }
+
+        const rutaMatch = line.match(/\bRUTA\s*([123])\b/i);
+        if (rutaMatch && !current.ruta) {
+          current.ruta = rutaMatch[1];
+        }
+
+        // Cliente suele aparecer justo antes o después de #DMN / RUTA, sin "Teléfono:" ni dirección/C.P.
+        if (
+          !current.cliente &&
+          !line.includes("#") &&
+          !/^RUTA\s*[123]/i.test(line) &&
+          !/^Tel[eé]fono:/i.test(line) &&
+          !/^\d{2}:\d{2}-\d{2}:\d{2}/.test(line) &&
+          !/^\d{2}\/\d{2}\/\d{4}/.test(line) &&
+          !/C\.P\./i.test(line) &&
+          !/^(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(line) &&
+          line.length > 2 &&
+          line.length < 60
+        ) {
+          current.cliente = line;
+        }
+
+        // Detectar líneas de producto con SKU (DMN..., CAR..., VER..., FRU..., QUE..., ACE..., AGU..., LEC..., LIM..., COV...)
+        const skuMatch = line.match(/\b([A-Z]{3}\d{4,5})\b/);
+        if (skuMatch) {
+          const sku = skuMatch[1].toUpperCase();
+          const areaFound = line.match(/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i);
+          const qtyFound = line.match(/(?:^|\s)(\d{1,2})\s+(?=[A-ZÁÉÍÓÚÑa-z])/);
+          const area = cleanArea(areaFound ? areaFound[1] : "");
+          const qty = qtyFound ? parseInt(qtyFound[1], 10) : 1;
+
+          // Título limpio sin área, cantidad ni SKU
+          let title = line
+            .replace(/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/gi, " ")
+            .replace(/\b[A-Z]{3}\d{4,5}\b/g, " ")
+            .replace(/(?:^|\s)\d{1,2}(?=\s)/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+
+          if (!isExcludedItem(area, title)) {
+            current.items.push({
+              area,
+              qty,
+              title: title || sku,
+              sku
+            });
+          }
         }
       }
-      result.push(current);
-      return result;
+
+      if (current) parsed.push(current);
+
+      // Conserva solo pedidos que tengan al menos 1 ítem de CONGELADO, FRÍO o SECO
+      return parsed.filter(o => o.items.length > 0);
     }
 
-    function parseShopifyCSV(text) {
-      const cleanText = text.replace(/^\uFEFF/, "");
-      const lines = cleanText.split(/\r?\n/).filter(l => l.trim() !== "");
-      if (lines.length < 2) return {};
+    function render() {
+      const q = norm(searchEl.value);
 
-      const firstLine = lines[0];
-      const delimiter = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ";" : ",";
-      const headers = parseCSVLine(firstLine, delimiter).map(h => h.trim().toLowerCase());
+      const filteredOrders = orders
+        .filter(o => selectedRuta === "ALL" || o.ruta === selectedRuta)
+        .map(o => {
+          const matchingItems = o.items.filter(it => {
+            const areaOk = selectedArea === "ALL" || it.area === selectedArea;
+            if (!areaOk) return false;
+            if (!q) return true;
+            const hay = norm(`${o.num} ${o.dmn} ${o.cliente} ${it.sku} ${it.title} ${it.area}`);
+            return hay.includes(q);
+          });
+          return { ...o, visibleItems: matchingItems };
+        })
+        .filter(o => o.visibleItems.length > 0);
 
-      const idxHandle = headers.indexOf("handle");
-      const idxTitle = headers.indexOf("title");
-      const idxSku = headers.indexOf("variant sku");
-      const idxImgSrc = headers.indexOf("image src");
-      const idxVarImg = headers.indexOf("variant image");
-
-      const byHandle = {};
-      const parsed = {};
-
-      for (let i = 1; i < lines.length; i++) {
-        const cols = parseCSVLine(lines[i], delimiter);
-        const handle = idxHandle >= 0 ? (cols[idxHandle] || "").trim() : "";
-        const title = idxTitle >= 0 ? (cols[idxTitle] || "").trim() : "";
-        const imgSrc = idxImgSrc >= 0 ? (cols[idxImgSrc] || "").trim() : "";
-
-        if (handle) {
-          if (!byHandle[handle]) byHandle[handle] = { t: "", i: "" };
-          if (title && !byHandle[handle].t) byHandle[handle].t = title;
-          if (imgSrc && !byHandle[handle].i) byHandle[handle].i = imgSrc;
-        }
-      }
-
-      for (let i = 1; i < lines.length; i++) {
-        const cols = parseCSVLine(lines[i], delimiter);
-        const handle = idxHandle >= 0 ? (cols[idxHandle] || "").trim() : "";
-        const sku = idxSku >= 0 ? (cols[idxSku] || "").trim() : "";
-        const title = idxTitle >= 0 ? (cols[idxTitle] || "").trim() : "";
-        const varImg = idxVarImg >= 0 ? (cols[idxVarImg] || "").trim() : "";
-        const imgSrc = idxImgSrc >= 0 ? (cols[idxImgSrc] || "").trim() : "";
-
-        const base = handle && byHandle[handle] ? byHandle[handle] : { t: "", i: "" };
-        const finalTitle = title || base.t || sku;
-        const finalImg = varImg || imgSrc || base.i || "";
-
-        if (sku) {
-          parsed[sku] = { t: finalTitle, i: finalImg };
-        }
-      }
-
-      return parsed;
-    }
-
-    function renderCatalogPreview() {
-      const q = (searchEl.value || "").trim().toLowerCase();
-      const entries = Object.entries(catalog).filter(([sku, item]) => {
-        if (!q) return true;
-        return sku.toLowerCase().includes(q) || (item.t || "").toLowerCase().includes(q);
-      });
-
-      if (!entries.length) {
-        outputEl.innerHTML = `<div class="empty">No se encontraron productos en el catálogo con "${searchEl.value}".</div>`;
+      if (!filteredOrders.length) {
+        outputEl.innerHTML = `<div class="empty">No hay pedidos que coincidan con el filtro actual.</div>`;
         return;
       }
 
-      outputEl.innerHTML = entries.slice(0, 60).map(([sku, item]) => {
-        const imgHtml = item.i
-          ? `<img class="prod-img" src="${item.i}" alt="${sku}" loading="lazy" onerror="this.outerHTML='<div class=\\'prod-img-placeholder\\'>Sin foto</div>'" />`
-          : `<div class="prod-img-placeholder">Sin foto</div>`;
-        return `
-          <div class="prod-card">
-            ${imgHtml}
-            <div>
-              <span class="badge">${sku}</span>
-              <div class="prod-title">${item.t || "Sin título"}</div>
-            </div>
+      outputEl.innerHTML = filteredOrders.map(o => `
+        <div class="order-card">
+          <div class="order-head">
+            <div class="order-title">#${o.num} ${o.dmn ? "· " + o.dmn : ""} ${o.cliente ? "— " + o.cliente : ""}</div>
+            <div class="order-meta">${o.ruta ? "Ruta " + o.ruta : ""} · ${o.visibleItems.length} productos</div>
           </div>
-        `;
-      }).join("");
+          ${o.visibleItems.map(it => `
+            <div class="item-row">
+              <div class="item-left">
+                <span class="qty">x${it.qty}</span>
+                <span class="area area-${it.area}">${it.area}</span>
+                <span>${it.title}</span>
+              </div>
+              <span class="sku">${it.sku}</span>
+            </div>
+          `).join("")}
+        </div>
+      `).join("");
     }
 
-    function initCatalog() {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsedSaved = JSON.parse(saved);
-          if (parsedSaved && typeof parsedSaved === "object" && Object.keys(parsedSaved).length > 0) {
-            catalog = parsedSaved;
-          }
-        }
-      } catch (err) {
-        catalog = { ...EMBEDDED_CATALOG };
-      }
-
-      const total = Object.keys(catalog).length;
-      statusEl.textContent = `Catálogo listo (${total} SKUs cargados). Sube un PDF para verificar pedidos o un CSV para actualizar.`;
-      renderCatalogPreview();
-    }
-
-    csvEl.addEventListener("change", (e) => {
+    pdfEl.addEventListener("change", async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
-      statusEl.textContent = "Leyendo CSV de Shopify...";
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const imported = parseShopifyCSV(String(reader.result || ""));
-          const count = Object.keys(imported).length;
-          if (count > 0) {
-            catalog = imported;
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(catalog));
-            } catch (_) {}
-            statusEl.textContent = `Catálogo actualizado desde CSV (${count} SKUs cargados).`;
-            renderCatalogPreview();
-          } else {
-            statusEl.textContent = "El CSV no contenía SKUs válidos; se mantuvo el catálogo actual.";
-          }
-        } catch (err) {
-          statusEl.textContent = "Error al leer el CSV; se mantuvo el catálogo actual.";
-        }
-      };
-      reader.readAsText(file, "UTF-8");
+      statusEl.textContent = "Extrayendo pedidos del PDF...";
+      try {
+        const lines = await extractPdfLines(file);
+        orders = parseOrdersOnly(lines);
+        const totalItems = orders.reduce((acc, o) => acc + o.items.length, 0);
+        statusEl.textContent = `Listo: ${orders.length} pedidos con ${totalItems} ítems (Congelado/Frío/Seco; sin Fresco ni Ruta Lacustre).`;
+        render();
+      } catch (err) {
+        statusEl.textContent = "Error al leer el PDF: " + (err && err.message ? err.message : "formato no válido");
+      }
     });
 
-    searchEl.addEventListener("input", renderCatalogPreview);
+    searchEl.addEventListener("input", render);
 
-    document.querySelectorAll(".btn-chip").forEach(btn => {
+    document.querySelectorAll("#areaFilters .btn-chip").forEach(btn => {
       btn.addEventListener("click", () => {
-        const parent = btn.parentElement;
-        if (!parent) return;
-        parent.querySelectorAll(".btn-chip").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll("#areaFilters .btn-chip").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
+        selectedArea = btn.dataset.area;
+        render();
       });
     });
 
-    initCatalog();
+    document.querySelectorAll("#rutaFilters .btn-chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#rutaFilters .btn-chip").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedRuta = btn.dataset.ruta;
+        render();
+      });
+    });
   </script>
 </body>
 </html>
