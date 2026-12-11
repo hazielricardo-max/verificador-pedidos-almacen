@@ -41,11 +41,47 @@ jobs:
           export JAVA_HOME="${{ steps.setup-java.outputs.path }}"
           mkdir -p www
           cp index.html www/index.html
+          if [ -f logo-dilmun.avif ]; then
+            cp logo-dilmun.avif www/logo-dilmun.avif
+          fi
           npm init -y
           npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "Verificador Almacen" "com.dilmun.verificadorpedidos" --web-dir www
+          npx cap init "Almacén Dilmun" "com.dilmun.verificadorpedidos" --web-dir www
           npx cap add android
           npx cap sync android
+
+      - name: Apply Dilmun App Icon to Android
+        run: |
+          set -e
+          if [ -f logo-dilmun.avif ]; then
+            python3 - <<'PY'
+          import glob, os, shutil
+          from PIL import Image
+
+          src = "logo-dilmun.avif"
+          out_base = "/tmp/dilmun_icon.png"
+
+          try:
+              import pillow_avif  # noqa: F401
+          except Exception:
+              pass
+
+          im = Image.open(src).convert("RGBA")
+          w, h = im.size
+          side = max(w, h)
+          square = Image.new("RGBA", (side, side), (255, 255, 255, 255))
+          square.paste(im, ((side - w) // 2, (side - h) // 2), im)
+          square = square.resize((512, 512), Image.Resampling.LANCZOS)
+          square.save(out_base, "PNG")
+
+          for mipmap_dir in glob.glob("android/app/src/main/res/mipmap-*"):
+              for fname in ["ic_launcher.png", "ic_launcher_round.png"]:
+                  target = os.path.join(mipmap_dir, fname)
+                  if os.path.exists(target):
+                      shutil.copyfile(out_base, target)
+          print("Icono Almacén Dilmun aplicado.")
+          PY
+          fi
 
       - name: Build Debug APK
         run: |
@@ -58,5 +94,5 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: verificador-pedidos-apk
+          name: almacen-dilmun-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
