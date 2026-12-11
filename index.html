@@ -58,6 +58,7 @@
       gap: 6px;
       margin-top: 10px;
       flex-wrap: wrap;
+      align-items: center;
     }
     .btn-chip {
       background: var(--item);
@@ -74,10 +75,38 @@
       border-color: var(--blue);
       color: #fff;
     }
+    .btn-mini {
+      background: #1f2937;
+      color: #e5e7eb;
+      border: 1px solid #374151;
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
     .status {
       margin-top: 8px;
       font-size: 0.82rem;
       color: var(--muted);
+      line-height: 1.35;
+    }
+    .missing-box {
+      display: none;
+      margin-top: 8px;
+      background: var(--item);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+    }
+    .missing-box.open { display: block; }
+    .missing-list {
+      font-family: ui-monospace, monospace;
+      color: #fde68a;
+      word-break: break-word;
+      margin: 6px 0 8px;
     }
     .order-card {
       background: var(--card);
@@ -97,6 +126,16 @@
       margin-bottom: 8px;
     }
     .order-title { font-size: 0.96rem; font-weight: 800; }
+    .order-num-badge {
+      display: inline-block;
+      background: #1d4ed8;
+      color: #eff6ff;
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 0.86rem;
+      font-weight: 900;
+      margin-right: 4px;
+    }
     .order-meta { font-size: 0.8rem; color: var(--muted); }
     .item-row {
       display: flex;
@@ -117,29 +156,40 @@
       min-width: 0;
       flex: 1;
     }
-    .thumb {
+    .thumb-wrap {
       width: 56px;
       height: 56px;
-      object-fit: cover;
       border-radius: 8px;
       background: #1f2937;
       border: 1px solid var(--border);
-      flex-shrink: 0;
-    }
-    .thumb-empty {
-      width: 56px;
-      height: 56px;
-      border-radius: 8px;
-      background: #1f2937;
-      border: 1px dashed #374151;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.68rem;
+      overflow: hidden;
+      flex-shrink: 0;
+      position: relative;
+    }
+    .thumb {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .thumb-fallback {
+      display: none;
+      font-size: 0.66rem;
       color: var(--muted);
       text-align: center;
       padding: 3px;
-      flex-shrink: 0;
+      line-height: 1.15;
+    }
+    .thumb-wrap.is-empty .thumb,
+    .thumb-wrap.is-error .thumb {
+      display: none;
+    }
+    .thumb-wrap.is-empty .thumb-fallback,
+    .thumb-wrap.is-error .thumb-fallback {
+      display: block;
     }
     .item-info { min-width: 0; flex: 1; }
     .item-tags {
@@ -189,7 +239,7 @@
 </head>
 <body>
   <h1>Verificador de Pedidos (Solo Pedidos)</h1>
-  <p class="sub">Muestra CONGELADO, FRÍO y SECO con foto por SKU (sin FRESCO ni Ruta Lacustre).</p>
+  <p class="sub">Muestra CONGELADO, FRÍO y SECO con foto por SKU (sin FRESCO, aguacate/verduras ni Ruta Lacustre).</p>
 
   <div class="panel">
     <div class="grid-inputs">
@@ -198,7 +248,7 @@
         <input type="file" id="pdfInput" accept="application/pdf" />
       </div>
       <div class="file-box">
-        <label for="imgJsonInput">2. Cargar JSON ligero de imágenes (opcional, solo SKU -> URL)</label>
+        <label for="imgJsonInput">2. Cargar JSON de imágenes (SKU -&gt; URL)</label>
         <input type="file" id="imgJsonInput" accept=".json,application/json" />
       </div>
       <div class="file-box">
@@ -218,9 +268,17 @@
       <button class="btn-chip" data-ruta="1">Ruta 1</button>
       <button class="btn-chip" data-ruta="2">Ruta 2</button>
       <button class="btn-chip" data-ruta="3">Ruta 3</button>
+      <button class="btn-mini" id="toggleMissingBtn" type="button">SKUs sin foto (0)</button>
+      <button class="btn-mini" id="resetImgsBtn" type="button" title="Restablecer caché local de imágenes">Reset caché JSON</button>
     </div>
 
     <div id="status" class="status">Sube tu PDF diario para extraer los pedidos.</div>
+
+    <div id="missingBox" class="missing-box">
+      <div><strong>SKUs del PDF actual sin imagen asignada:</strong></div>
+      <div id="missingList" class="missing-list">Ninguno</div>
+      <button class="btn-mini" id="copyMissingBtn" type="button">Copiar SKUs faltantes</button>
+    </div>
   </div>
 
   <div id="output"></div>
@@ -231,7 +289,6 @@
         "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     }
 
-    // Catálogo base de imágenes por SKU (puedes agregar más aquí o cargar un JSON ligero desde la app)
     const BASE_IMAGES = {
       "DMN03982": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/panque-de-carbon-activado-sin-gluten-200g-pan-valle.png",
       "DMN04109": "https://cdn.shopify.com/s/files/1/0045/0700/9096/files/molida-de-res-con-higado-y-corazon-organicos-de-pastoreo-500g-santa-pradera-1257369823.png?v=1789082886",
@@ -273,26 +330,96 @@
     };
 
     const IMG_STORAGE_KEY = "verificador_imagenes_sku_v1";
-    let imageMap = { ...BASE_IMAGES };
+    const SKU_REGEX = /\b([A-Z]{2,5}[-_]?[A-Z0-9]{3,8})\b/;
+    const SKU_REGEX_GLOBAL = /\b[A-Z]{2,5}[-_]?[A-Z0-9]{3,8}\b/g;
 
-    try {
-      const savedImgs = localStorage.getItem(IMG_STORAGE_KEY);
-      if (savedImgs) {
-        const parsedImgs = JSON.parse(savedImgs);
-        if (parsedImgs && typeof parsedImgs === "object") {
-          for (const [k, v] of Object.entries(parsedImgs)) {
-            if (!k || !v) continue;
-            imageMap[String(k).trim().toUpperCase()] = typeof v === "string" ? v : (v.i || v.img || v.url || "");
+    // Palabras clave para excluir aguacate y verduras/frutas (incluyendo casos que vengan en FRIO)
+    const EXCLUDED_PRODUCE_KEYWORDS = [
+      "aguacate", "aguacates", "palta", "paltas",
+      "ruta lacustre", "dilmun frescos", "verdura", "verduras", "fruta", "frutas",
+      "jitomate", "tomate verde", "cebolla", "cilantro", "epazote", "perejil",
+      "lechuga", "espinaca", "acelga", "brocoli", "coliflor", "calabaza", "calabacita",
+      "chayote", "nopal", "nopales", "zanahoria", "pepino", "pimiento", "chile serrano",
+      "chile jalapeno", "chile poblano", "elote", "elotes", "champinon", "champinones",
+      "seta", "setas", "platano", "banana", "manzana", "naranja", "limon", "lima",
+      "fresa", "fresas", "mango", "papaya", "pina", "sandia", "melon", "pera", "durazno", "uva", "uvas"
+    ];
+
+    let imageMap = { ...BASE_IMAGES };
+    let missingSkus = [];
+
+    function normSku(sku) {
+      return String(sku || "").replace(/\s+/g, "").toUpperCase().trim();
+    }
+
+    function extractUrlFromValue(v) {
+      if (!v) return "";
+      if (typeof v === "string") return v.trim();
+      if (Array.isArray(v)) {
+        for (const el of v) {
+          const found = extractUrlFromValue(el);
+          if (found) return found;
+        }
+        return "";
+      }
+      if (typeof v === "object") {
+        return extractUrlFromValue(v.i || v.img || v.image || v.url || v.src || "");
+      }
+      return "";
+    }
+
+    function mergeCatalogData(parsed) {
+      let added = 0;
+      if (!parsed) return 0;
+
+      if (Array.isArray(parsed)) {
+        for (const entry of parsed) {
+          if (!entry || typeof entry !== "object") continue;
+          const k = normSku(entry.sku || entry.codigo || entry.code || entry.id || "");
+          const url = extractUrlFromValue(entry);
+          if (k && url) {
+            imageMap[k] = url;
+            added++;
+          }
+        }
+        return added;
+      }
+
+      if (typeof parsed === "object") {
+        for (const [k, v] of Object.entries(parsed)) {
+          const cleanKey = normSku(k);
+          const url = extractUrlFromValue(v);
+          if (cleanKey && url) {
+            imageMap[cleanKey] = url;
+            added++;
           }
         }
       }
-    } catch (_) {}
+      return added;
+    }
+
+    function loadSavedImages() {
+      imageMap = { ...BASE_IMAGES };
+      try {
+        const savedImgs = localStorage.getItem(IMG_STORAGE_KEY);
+        if (savedImgs) {
+          mergeCatalogData(JSON.parse(savedImgs));
+        }
+      } catch (_) {}
+    }
+
+    loadSavedImages();
 
     const statusEl = document.getElementById("status");
     const outputEl = document.getElementById("output");
     const searchEl = document.getElementById("searchInput");
     const pdfEl = document.getElementById("pdfInput");
     const imgJsonEl = document.getElementById("imgJsonInput");
+    const toggleMissingBtn = document.getElementById("toggleMissingBtn");
+    const resetImgsBtn = document.getElementById("resetImgsBtn");
+    const missingBox = document.getElementById("missingBox");
+    const missingList = document.getElementById("missingList");
+    const copyMissingBtn = document.getElementById("copyMissingBtn");
 
     let orders = [];
     let selectedArea = "ALL";
@@ -310,8 +437,10 @@
     function isExcludedItem(area, title) {
       const a = norm(area);
       const t = norm(title);
-      if (a === "fresco") return true;
-      if (t.includes("ruta lacustre") || t.includes("dilmun frescos")) return true;
+      if (a === "fresco" || a === "verduleria" || a === "verduras" || a === "frutas") return true;
+      for (const kw of EXCLUDED_PRODUCE_KEYWORDS) {
+        if (t.includes(kw)) return true;
+      }
       return false;
     }
 
@@ -325,7 +454,34 @@
     }
 
     function getSkuImage(sku) {
-      return imageMap[String(sku || "").trim().toUpperCase()] || "";
+      const k = normSku(sku);
+      return imageMap[k] || "";
+    }
+
+    function refreshImageStats() {
+      if (!orders.length) {
+        missingSkus = [];
+        toggleMissingBtn.textContent = "SKUs sin foto (0)";
+        missingList.textContent = "Ninguno";
+        return;
+      }
+
+      const totalItems = orders.reduce((acc, o) => acc + o.items.length, 0);
+      const withImg = orders.reduce((acc, o) => acc + o.items.filter(it => !!getSkuImage(it.sku)).length, 0);
+      const withoutImg = totalItems - withImg;
+
+      const missingSet = new Set();
+      for (const o of orders) {
+        for (const it of o.items) {
+          if (!getSkuImage(it.sku)) {
+            missingSet.add(normSku(it.sku));
+          }
+        }
+      }
+      missingSkus = Array.from(missingSet).sort();
+      toggleMissingBtn.textContent = `SKUs sin foto (${missingSkus.length})`;
+      missingList.textContent = missingSkus.length ? missingSkus.join(", ") : "Ninguno (100% cubiertos)";
+      statusEl.textContent = `Listo: ${orders.length} pedidos · ${totalItems} ítems (${withImg} con foto, ${withoutImg} sin foto · catálogo: ${Object.keys(imageMap).length} SKUs).`;
     }
 
     async function extractPdfLines(file) {
@@ -356,14 +512,20 @@
       return lines;
     }
 
+    function extractOrderNumber(line) {
+      // Captura "#1", "# 12", "Pedido #3", etc., evitando "#DMN..." o códigos largos
+      const direct = line.match(/(?:^|\s|pedido\s*)#\s*(\d{1,3})(?=\s|$|#)/i);
+      if (direct) return direct[1];
+      return "";
+    }
+
     function isLikelyCliente(line) {
       if (!line || line.length < 3 || line.length > 55) return false;
       if (line.includes("#") || line.includes("|")) return false;
       if (/^(RUTA\s*[123]|Tel[eé]fono:|C\.P\.|CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(line)) return false;
       if (/^\d{2}:\d{2}-\d{2}:\d{2}/.test(line) || /^\d{2}\/\d{2}\/\d{4}/.test(line)) return false;
-      // Evita líneas tipo "C 2 2 1 FRIO 2 Queso..."
       if (/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(line)) return false;
-      if (/\b[A-Z]{2,4}\d{4,5}\b/.test(line)) return false;
+      if (SKU_REGEX.test(line)) return false;
       return true;
     }
 
@@ -404,12 +566,14 @@
           continue;
         }
 
-        const numMatch = line.match(/^#\s*(\d{1,3})$/);
-        if (numMatch) {
-          pendingNum = numMatch[1];
-          if (currentKey) {
+        const foundNum = extractOrderNumber(line);
+        if (foundNum) {
+          pendingNum = foundNum;
+          if (currentKey && byKey.has(currentKey)) {
             const cur = byKey.get(currentKey);
-            if (cur && cur.items.length > 0 && cur.num && cur.num !== pendingNum) {
+            if (!cur.num) {
+              cur.num = pendingNum;
+            } else if (cur.items.length > 0 && cur.num !== pendingNum) {
               currentKey = "";
             }
           }
@@ -448,9 +612,9 @@
           }
         }
 
-        const skuMatch = line.match(/\b([A-Z]{2,4}\d{4,5})\b/);
+        const skuMatch = line.match(SKU_REGEX);
         if (skuMatch && !inIgnoredBlock) {
-          const sku = skuMatch[1].toUpperCase();
+          const sku = normSku(skuMatch[1]);
           const areaFound = line.match(/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i);
           const qtyFound = line.match(/(?:^|\s)(\d{1,2})\s+(?=[A-ZÁÉÍÓÚÑa-z])/);
           const area = cleanArea(areaFound ? areaFound[1] : "");
@@ -458,7 +622,7 @@
 
           let title = line
             .replace(/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/gi, " ")
-            .replace(/\b[A-Z]{2,4}\d{4,5}\b/g, " ")
+            .replace(SKU_REGEX_GLOBAL, " ")
             .replace(/(?:^|\s)\d{1,2}(?=\s)/g, " ")
             .replace(/\s+/g, " ")
             .trim();
@@ -485,6 +649,13 @@
       return Array.from(byKey.values()).filter(o => o.items.length > 0);
     }
 
+    function escapeAttr(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;");
+    }
+
     function render() {
       const q = norm(searchEl.value);
 
@@ -495,7 +666,7 @@
             const areaOk = selectedArea === "ALL" || it.area === selectedArea;
             if (!areaOk) return false;
             if (!q) return true;
-            const hay = norm(`${o.num} ${o.dmn} ${o.cliente} ${it.sku} ${it.title} ${it.area}`);
+            const hay = norm(`#${o.num} ${o.num} ${o.dmn} ${o.cliente} ${it.sku} ${it.title} ${it.area}`);
             return hay.includes(q);
           });
           return { ...o, visibleItems: matchingItems };
@@ -510,18 +681,23 @@
       outputEl.innerHTML = filteredOrders.map(o => `
         <div class="order-card">
           <div class="order-head">
-            <div class="order-title">${o.num ? "#" + o.num + " " : ""}${o.dmn ? "· " + o.dmn : ""} ${o.cliente ? "— " + o.cliente : ""}</div>
+            <div class="order-title">
+              ${o.num ? `<span class="order-num-badge">#${o.num}</span>` : `<span class="order-num-badge" style="background:#374151;">Sin #</span>`}
+              ${o.dmn ? o.dmn : ""}
+              ${o.cliente ? " — " + o.cliente : ""}
+            </div>
             <div class="order-meta">${o.ruta ? "Ruta " + o.ruta : ""} · ${o.visibleItems.length} productos</div>
           </div>
           ${o.visibleItems.map(it => {
             const imgUrl = getSkuImage(it.sku);
-            const imgHtml = imgUrl
-              ? `<img class="thumb" src="${imgUrl}" alt="${it.sku}" loading="lazy" onerror="this.outerHTML='<div class=\\'thumb-empty\\'>Sin foto</div>'" />`
-              : `<div class="thumb-empty">Sin foto</div>`;
+            const wrapClass = imgUrl ? "thumb-wrap" : "thumb-wrap is-empty";
             return `
               <div class="item-row">
                 <div class="item-left">
-                  ${imgHtml}
+                  <div class="${wrapClass}">
+                    ${imgUrl ? `<img class="thumb" src="${escapeAttr(imgUrl)}" alt="${escapeAttr(it.sku)}" loading="eager" onerror="this.parentElement.classList.add('is-error')" />` : ""}
+                    <span class="thumb-fallback">Sin foto</span>
+                  </div>
                   <div class="item-info">
                     <div class="item-tags">
                       <span class="qty">x${it.qty}</span>
@@ -545,23 +721,41 @@
       reader.onload = () => {
         try {
           const parsed = JSON.parse(String(reader.result || "{}"));
-          let added = 0;
-          for (const [k, v] of Object.entries(parsed || {})) {
-            if (!k) continue;
-            const url = typeof v === "string" ? v : (v && (v.i || v.img || v.url)) || "";
-            if (url) {
-              imageMap[String(k).trim().toUpperCase()] = url;
-              added++;
-            }
-          }
+          const added = mergeCatalogData(parsed);
           try { localStorage.setItem(IMG_STORAGE_KEY, JSON.stringify(imageMap)); } catch (_) {}
-          statusEl.textContent = `Imágenes actualizadas (${added} SKUs cargados). Total en memoria: ${Object.keys(imageMap).length}.`;
-          if (orders.length) render();
+          statusEl.textContent = `Imágenes actualizadas (${added} SKUs cargados). Total en catálogo: ${Object.keys(imageMap).length}.`;
+          if (orders.length) {
+            refreshImageStats();
+            render();
+          }
         } catch (_) {
           statusEl.textContent = "El JSON de imágenes no es válido.";
         }
       };
       reader.readAsText(file, "UTF-8");
+    });
+
+    resetImgsBtn.addEventListener("click", () => {
+      try { localStorage.removeItem(IMG_STORAGE_KEY); } catch (_) {}
+      loadSavedImages();
+      statusEl.textContent = `Caché local limpiada. Catálogo base: ${Object.keys(imageMap).length} SKUs.`;
+      if (orders.length) {
+        refreshImageStats();
+        render();
+      }
+    });
+
+    toggleMissingBtn.addEventListener("click", () => {
+      missingBox.classList.toggle("open");
+    });
+
+    copyMissingBtn.addEventListener("click", async () => {
+      if (!missingSkus.length) return;
+      try {
+        await navigator.clipboard.writeText(missingSkus.join("\n"));
+        copyMissingBtn.textContent = "¡Copiados!";
+        setTimeout(() => { copyMissingBtn.textContent = "Copiar SKUs faltantes"; }, 1500);
+      } catch (_) {}
     });
 
     pdfEl.addEventListener("change", async (e) => {
@@ -571,9 +765,7 @@
       try {
         const lines = await extractPdfLines(file);
         orders = parseOrdersFlexible(lines);
-        const totalItems = orders.reduce((acc, o) => acc + o.items.length, 0);
-        const withImg = orders.reduce((acc, o) => acc + o.items.filter(it => !!getSkuImage(it.sku)).length, 0);
-        statusEl.textContent = `Listo: ${orders.length} pedidos · ${totalItems} ítems (${withImg} con foto por SKU).`;
+        refreshImageStats();
         render();
       } catch (err) {
         statusEl.textContent = "Error al leer el PDF: " + (err && err.message ? err.message : "formato no válido");
