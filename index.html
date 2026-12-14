@@ -633,6 +633,33 @@
       return false;
     }
 
+    function isZoneOrScheduleLine(line) {
+      const s = String(line || "").replace(/\|/g, " ").trim();
+      if (!s) return true;
+      if (/^(RUTA\s*[123]|Tel[eé]fono:|C\.P\.|Alc\.|Alcaldía|Polanco|Cuajimalpa|Condesa|Roma|San Miguel|San Ángel|Coyoacán|Santa Fe|La Herradura|Lomas de Chapultepec|Tecamachalco|Xoco|Benito Juárez|Álvaro Obregón)/i.test(s)) {
+        return true;
+      }
+      if (/\b(N|S|E|O|NO|NE|SE|SO)\s*$/i.test(s) && s.length <= 28) return true;
+      if (/\b(y alrededores|general)\b/i.test(s)) return true;
+      if (/^\d{2}:\d{2}-\d{2}:\d{2}/.test(s) || /^\d{1,2}\/\d{1,2}\/\d{4}/.test(s)) return true;
+      return false;
+    }
+
+    function cleanCandidateClientName(line) {
+      let s = String(line || "")
+        .replace(/#DMN\d+/gi, " ")
+        .replace(/\bRUTA\s*[123]\b/gi, " ")
+        .replace(/\|/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!s || s.length < 3 || s.length > 55) return "";
+      if (s.includes("#") || /\d{4,}/.test(s)) return "";
+      if (isAddressOrNoiseLine(s) || isZoneOrScheduleLine(s)) return "";
+      if (/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(s)) return "";
+      if (SKU_ANY_REGEX.test(s)) return "";
+      return s;
+    }
+
     function cleanArea(rawArea) {
       const a = norm(rawArea);
       if (a.includes("congelado")) return "CONGELADO";
@@ -756,17 +783,6 @@
       return "";
     }
 
-    function isLikelyCliente(line) {
-      if (!line || line.length < 3 || line.length > 55) return false;
-      if (line.includes("#") || line.includes("|")) return false;
-      if (isAddressOrNoiseLine(line)) return false;
-      if (/^(RUTA\s*[123]|Tel[eé]fono:|C\.P\.|CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(line)) return false;
-      if (/^\d{2}:\d{2}-\d{2}:\d{2}/.test(line) || /^\d{2}\/\d{2}\/\d{4}/.test(line)) return false;
-      if (/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(line)) return false;
-      if (SKU_ANY_REGEX.test(line)) return false;
-      return true;
-    }
-
     function parseOrdersFlexible(lines) {
       const byKey = new Map();
       let currentKey = "";
@@ -775,7 +791,7 @@
       let pendingCliente = "";
       let inIgnoredBlock = false;
 
-      // Mapea #DMN -> #pedido a partir de las secciones tabulares (HOJA DE RUTA / tabla de pedidos)
+      // Mapea #DMN -> #pedido desde las secciones tabulares
       const numByDmn = new Map();
       let scanDmn = "";
       for (const l of lines) {
@@ -808,7 +824,9 @@
           if (mappedNum && !o.num) o.num = mappedNum;
           if (defaults.dmn && !o.dmn) o.dmn = defaults.dmn;
           if (defaults.ruta && !o.ruta) o.ruta = defaults.ruta;
-          if (defaults.cliente && !o.cliente) o.cliente = defaults.cliente;
+          if (defaults.cliente && (!o.cliente || isZoneOrScheduleLine(o.cliente))) {
+            o.cliente = defaults.cliente;
+          }
         }
         return byKey.get(key);
       }
@@ -819,12 +837,14 @@
         if (/^(ORDEN DE ABASTO|PROGRAMA DE ENTREGA POR RUTA|RECOLECCION POR RUTA|HOJA DE RUTA)\b/i.test(line)) {
           inIgnoredBlock = true;
           currentKey = "";
+          pendingCliente = "";
           continue;
         }
 
         const foundNum = extractOrderNumber(line);
         if (foundNum) {
           pendingNum = foundNum;
+          pendingCliente = "";
           if (currentKey && byKey.has(currentKey)) {
             const cur = byKey.get(currentKey);
             if (!cur.num) {
@@ -844,6 +864,16 @@
           }
         }
 
+        // Intenta extraer nombre del cliente antes de que la línea se consuma por #DMN o zona
+        const candName = cleanCandidateClientName(line);
+        if (candName) {
+          if (currentKey && byKey.has(currentKey) && byKey.get(currentKey).items.length === 0 && (!byKey.get(currentKey).cliente || isZoneOrScheduleLine(byKey.get(currentKey).cliente))) {
+            byKey.get(currentKey).cliente = candName;
+          } else if (!pendingCliente) {
+            pendingCliente = candName;
+          }
+        }
+
         const dmnMatch = line.match(/#(DMN\d+)/i);
         if (dmnMatch) {
           const dmn = "#" + dmnMatch[1].toUpperCase();
@@ -855,7 +885,7 @@
               num: pendingNum,
               dmn,
               ruta: pendingRuta,
-              cliente: pendingCliente
+              cliente: pendingCliente || candName
             });
             pendingNum = "";
             pendingCliente = "";
@@ -863,14 +893,6 @@
             ensureOrder(dmn, { ruta: pendingRuta });
           }
           continue;
-        }
-
-        if (isLikelyCliente(line)) {
-          if (currentKey && byKey.has(currentKey) && !byKey.get(currentKey).cliente && byKey.get(currentKey).items.length === 0) {
-            byKey.get(currentKey).cliente = line;
-          } else {
-            pendingCliente = line;
-          }
         }
 
         if (inIgnoredBlock || isAddressOrNoiseLine(line)) continue;
