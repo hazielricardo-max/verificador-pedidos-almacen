@@ -775,51 +775,40 @@
       let pendingCliente = "";
       let inIgnoredBlock = false;
 
-      // Extrae metadatos de hoja de ruta / tabla de pedidos para asegurar cliente y #pedido por #DMN
-      const metaByDmn = new Map();
-      let activeDmnRef = "";
+      // Mapea #DMN -> #pedido a partir de las secciones tabulares (HOJA DE RUTA / tabla de pedidos)
+      const numByDmn = new Map();
+      let scanDmn = "";
       for (const l of lines) {
+        if (/\bagregar\s+al\s+pedido\b/i.test(l)) continue;
         const dm = l.match(/#(DMN\d+)/i);
         if (dm) {
-          activeDmnRef = "#" + dm[1].toUpperCase();
-          if (!metaByDmn.has(activeDmnRef)) metaByDmn.set(activeDmnRef, { num: "", cliente: "", ruta: "" });
+          scanDmn = "#" + dm[1].toUpperCase();
         }
-        const rm = l.match(/\bRUTA\s*([123])\b/i);
-        if (rm && activeDmnRef && !metaByDmn.get(activeDmnRef).ruta) {
-          metaByDmn.get(activeDmnRef).ruta = rm[1];
+        const standaloneNum = l.match(/^(\d{1,3})$/);
+        if (scanDmn && standaloneNum && !numByDmn.has(scanDmn)) {
+          numByDmn.set(scanDmn, standaloneNum[1]);
+          scanDmn = "";
         }
-        const pedEndMatch = l.match(/\s+(\d{1,3})\s*$/);
-        if (activeDmnRef && !metaByDmn.get(activeDmnRef).num && /^\d{1,3}$/.test(l.trim())) {
-          metaByDmn.get(activeDmnRef).num = l.trim();
-        } else if (activeDmnRef && !metaByDmn.get(activeDmnRef).num && pedEndMatch && lineHasNoSkuOrArea(l)) {
-          metaByDmn.get(activeDmnRef).num = pedEndMatch[1];
-        }
-      }
-
-      function lineHasNoSkuOrArea(str) {
-        return !SKU_ANY_REGEX.test(str) && !/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(str);
       }
 
       function ensureOrder(key, defaults = {}) {
-        const meta = metaByDmn.get(key) || {};
+        const mappedNum = numByDmn.get(key) || "";
         if (!byKey.has(key)) {
           byKey.set(key, {
             key,
-            num: defaults.num || meta.num || "",
+            num: defaults.num || mappedNum || "",
             dmn: defaults.dmn || (key.startsWith("#DMN") ? key : ""),
-            ruta: defaults.ruta || meta.ruta || "",
-            cliente: defaults.cliente || meta.cliente || "",
+            ruta: defaults.ruta || "",
+            cliente: defaults.cliente || "",
             items: []
           });
         } else {
           const o = byKey.get(key);
           if (defaults.num && !o.num) o.num = defaults.num;
-          if (meta.num && !o.num) o.num = meta.num;
+          if (mappedNum && !o.num) o.num = mappedNum;
           if (defaults.dmn && !o.dmn) o.dmn = defaults.dmn;
           if (defaults.ruta && !o.ruta) o.ruta = defaults.ruta;
-          if (meta.ruta && !o.ruta) o.ruta = meta.ruta;
           if (defaults.cliente && !o.cliente) o.cliente = defaults.cliente;
-          if (meta.cliente && !o.cliente) o.cliente = meta.cliente;
         }
         return byKey.get(key);
       }
@@ -859,7 +848,6 @@
         if (dmnMatch) {
           const dmn = "#" + dmnMatch[1].toUpperCase();
           inIgnoredBlock = false;
-          // No cambiar de pedido activo si la línea es solo un comentario de "Agregar al pedido #DMN..."
           const isCommentRef = /\bagregar\s+al\s+pedido\b/i.test(line);
           if (!isCommentRef) {
             currentKey = dmn;
@@ -926,7 +914,16 @@
         }
       }
 
-      return Array.from(byKey.values()).filter(o => o.items.length > 0);
+      const list = Array.from(byKey.values()).filter(o => o.items.length > 0);
+      list.sort((a, b) => {
+        const na = parseInt(a.num, 10);
+        const nb = parseInt(b.num, 10);
+        if (!isNaN(na) && !isNaN(nb)) return na - nb;
+        if (!isNaN(na)) return -1;
+        if (!isNaN(nb)) return 1;
+        return 0;
+      });
+      return list;
     }
 
     function escapeAttr(str) {
@@ -939,7 +936,7 @@
     function render() {
       const q = norm(searchEl.value);
 
-      // Detecta si un mismo cliente aparece con distinto #DMN
+      // Solo activa la alerta si el mismo nombre de cliente aparece en 2 o más pedidos con distinto #DMN
       const clientDmnsMap = new Map();
       for (const o of orders) {
         const cn = norm(o.cliente);
