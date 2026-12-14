@@ -171,6 +171,18 @@
       font-weight: 900;
       margin-right: 4px;
     }
+    .same-client-badge {
+      display: inline-block;
+      background: rgba(245, 158, 11, 0.2);
+      border: 1px solid #f59e0b;
+      color: #fde68a;
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
     .order-meta { font-size: 0.8rem; color: var(--muted); }
     .item-row {
       display: flex;
@@ -353,12 +365,10 @@
     }
 
     const IMG_STORAGE_KEY = "almacen_dilmun_imagenes_v2";
-    // SKU válido: prefijo de letras (ej. DMN, CAR, LIM, AGU, ACE, VER) seguido de dígitos
     const SKU_STRICT_REGEX = /\b((?:DMN|CAR|LIM|AGU|ACE|VER|PRO|LAC|PAN|BEB|FRU|RES|POL|PAV|CER)[-_]?\d{3,6})\b/i;
     const SKU_STRICT_GLOBAL = /\b(?:DMN|CAR|LIM|AGU|ACE|VER|PRO|LAC|PAN|BEB|FRU|RES|POL|PAV|CER)[-_]?\d{3,6}\b/gi;
     const SKU_ANY_REGEX = /\b([A-Z]{2,5}[-_]?\d{3,6})\b/;
 
-    // Palabras clave tomadas del Registro Anual de Incidencias (cambios, confusiones, caducidad y frescura)
     const INCIDENT_HIGHLIGHT_WORDS = [
       "milanesa", "milanesas", "molida", "pechuga", "bistec", "arrachera", "barbacoa",
       "tocino", "chicharron", "chicharrón", "salchichas", "huesos", "caldo",
@@ -369,7 +379,6 @@
       "oveja", "vaca", "cerdo", "res", "pollo", "pavo"
     ];
 
-    // Productos con mayor frecuencia de incidencia en el año para mostrar aviso visual de precaución
     const HIGH_RISK_KEYWORDS = [
       "milanesa", "milanesas", "molida", "pechuga", "bistec", "arrachera", "barbacoa",
       "tocino", "chicharron", "chicharrón", "caldo", "kefir", "kéfir", "kombucha",
@@ -615,7 +624,6 @@
       return false;
     }
 
-    // Evita que líneas de dirección o domicilios se confundan con productos
     function isAddressOrNoiseLine(line) {
       const s = String(line || "").trim();
       if (!s || s.length < 3) return true;
@@ -677,7 +685,6 @@
         .replace(/"/g, "&quot;");
     }
 
-    // Resalta palabras clave de incidencias en el título del producto
     function highlightIncidentKeywords(title) {
       const safe = escapeHtml(title);
       const patterns = INCIDENT_HIGHLIGHT_WORDS
@@ -768,22 +775,51 @@
       let pendingCliente = "";
       let inIgnoredBlock = false;
 
+      // Extrae metadatos de hoja de ruta / tabla de pedidos para asegurar cliente y #pedido por #DMN
+      const metaByDmn = new Map();
+      let activeDmnRef = "";
+      for (const l of lines) {
+        const dm = l.match(/#(DMN\d+)/i);
+        if (dm) {
+          activeDmnRef = "#" + dm[1].toUpperCase();
+          if (!metaByDmn.has(activeDmnRef)) metaByDmn.set(activeDmnRef, { num: "", cliente: "", ruta: "" });
+        }
+        const rm = l.match(/\bRUTA\s*([123])\b/i);
+        if (rm && activeDmnRef && !metaByDmn.get(activeDmnRef).ruta) {
+          metaByDmn.get(activeDmnRef).ruta = rm[1];
+        }
+        const pedEndMatch = l.match(/\s+(\d{1,3})\s*$/);
+        if (activeDmnRef && !metaByDmn.get(activeDmnRef).num && /^\d{1,3}$/.test(l.trim())) {
+          metaByDmn.get(activeDmnRef).num = l.trim();
+        } else if (activeDmnRef && !metaByDmn.get(activeDmnRef).num && pedEndMatch && lineHasNoSkuOrArea(l)) {
+          metaByDmn.get(activeDmnRef).num = pedEndMatch[1];
+        }
+      }
+
+      function lineHasNoSkuOrArea(str) {
+        return !SKU_ANY_REGEX.test(str) && !/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(str);
+      }
+
       function ensureOrder(key, defaults = {}) {
+        const meta = metaByDmn.get(key) || {};
         if (!byKey.has(key)) {
           byKey.set(key, {
             key,
-            num: defaults.num || "",
-            dmn: defaults.dmn || "",
-            ruta: defaults.ruta || "",
-            cliente: defaults.cliente || "",
+            num: defaults.num || meta.num || "",
+            dmn: defaults.dmn || (key.startsWith("#DMN") ? key : ""),
+            ruta: defaults.ruta || meta.ruta || "",
+            cliente: defaults.cliente || meta.cliente || "",
             items: []
           });
         } else {
           const o = byKey.get(key);
           if (defaults.num && !o.num) o.num = defaults.num;
+          if (meta.num && !o.num) o.num = meta.num;
           if (defaults.dmn && !o.dmn) o.dmn = defaults.dmn;
           if (defaults.ruta && !o.ruta) o.ruta = defaults.ruta;
+          if (meta.ruta && !o.ruta) o.ruta = meta.ruta;
           if (defaults.cliente && !o.cliente) o.cliente = defaults.cliente;
+          if (meta.cliente && !o.cliente) o.cliente = meta.cliente;
         }
         return byKey.get(key);
       }
@@ -823,15 +859,21 @@
         if (dmnMatch) {
           const dmn = "#" + dmnMatch[1].toUpperCase();
           inIgnoredBlock = false;
-          currentKey = dmn;
-          ensureOrder(dmn, {
-            num: pendingNum,
-            dmn,
-            ruta: pendingRuta,
-            cliente: pendingCliente
-          });
-          pendingNum = "";
-          pendingCliente = "";
+          // No cambiar de pedido activo si la línea es solo un comentario de "Agregar al pedido #DMN..."
+          const isCommentRef = /\bagregar\s+al\s+pedido\b/i.test(line);
+          if (!isCommentRef) {
+            currentKey = dmn;
+            ensureOrder(dmn, {
+              num: pendingNum,
+              dmn,
+              ruta: pendingRuta,
+              cliente: pendingCliente
+            });
+            pendingNum = "";
+            pendingCliente = "";
+          } else {
+            ensureOrder(dmn, { ruta: pendingRuta });
+          }
           continue;
         }
 
@@ -849,7 +891,6 @@
         const skuStrictMatch = line.match(SKU_STRICT_REGEX);
         const skuAnyMatch = line.match(SKU_ANY_REGEX);
 
-        // Solo tratar como producto si tiene SKU válido o un área (CONGELADO/FRIO/SECO) + cantidad
         if (skuStrictMatch || (areaFound && skuAnyMatch)) {
           const rawSku = (skuStrictMatch ? skuStrictMatch[1] : (skuAnyMatch ? skuAnyMatch[1] : ""));
           const sku = normSku(rawSku);
@@ -898,6 +939,15 @@
     function render() {
       const q = norm(searchEl.value);
 
+      // Detecta si un mismo cliente aparece con distinto #DMN
+      const clientDmnsMap = new Map();
+      for (const o of orders) {
+        const cn = norm(o.cliente);
+        if (!cn) continue;
+        if (!clientDmnsMap.has(cn)) clientDmnsMap.set(cn, new Set());
+        clientDmnsMap.get(cn).add(o.dmn || o.key);
+      }
+
       const filteredOrders = orders
         .filter(o => selectedRuta === "ALL" || o.ruta === selectedRuta)
         .map(o => {
@@ -909,7 +959,9 @@
             const hay = norm(`#${o.num} ${o.num} ${o.dmn} ${o.cliente} ${it.sku} ${it.title} ${it.area}`);
             return hay.includes(q);
           });
-          return { ...o, visibleItems: matchingItems };
+          const cn = norm(o.cliente);
+          const sameClientDifferentDmn = !!(cn && clientDmnsMap.has(cn) && clientDmnsMap.get(cn).size > 1);
+          return { ...o, visibleItems: matchingItems, sameClientDifferentDmn };
         })
         .filter(o => o.visibleItems.length > 0);
 
@@ -925,6 +977,7 @@
               ${o.num ? `<span class="order-num-badge">#${o.num}</span>` : `<span class="order-num-badge" style="background:#374151;">Sin #</span>`}
               ${o.dmn ? escapeHtml(o.dmn) : ""}
               ${o.cliente ? " — " + escapeHtml(o.cliente) : ""}
+              ${o.sameClientDifferentDmn ? `<span class="same-client-badge">Mismo cliente</span>` : ""}
             </div>
             <div class="order-meta">${o.ruta ? "Ruta " + escapeHtml(o.ruta) : ""} · ${o.visibleItems.length} productos</div>
           </div>
