@@ -756,131 +756,114 @@
       return "";
     }
 
-    function sanitizeClientName(raw) {
+    function cleanClientLine(raw) {
       let s = String(raw || "")
         .replace(/#DMN\d+/gi, " ")
         .replace(/\bRUTA\s*[123]\b/gi, " ")
-        .replace(/\b(Almacen|José|Jose|Switch|Tacamex\s*1)\b/gi, " ")
         .replace(/\b\d{2}:\d{2}-\d{2}:\d{2}\b/g, " ")
         .replace(/\b\d{1,2}\/\d{1,2}\/\d{4}\b/g, " ")
         .replace(/\|/g, " ")
         .replace(/\s+/g, " ")
         .trim();
-      // Separa camelCase pegado como "MariaEugenia" -> "Maria Eugenia"
       s = s.replace(/([a-záéíóúñ])([A-ZÁÉÍÓÚÑ])/g, "$1 $2").replace(/\s+/g, " ").trim();
       return s;
     }
 
-    function isNonClientFragment(s) {
-      if (!s || s.length < 3 || s.length > 60) return true;
-      if (/\d/.test(s)) return true;
-      if (isAddressOrNoiseLine(s)) return true;
+    function isValidClientName(s) {
+      if (!s || s.length < 3 || s.length > 55) return false;
+      if (/\d/.test(s)) return false;
+      if (isAddressOrNoiseLine(s)) return false;
       if (/^(RUTA|Tel[eé]fono|C\.P\.|CONGELADO|FRIO|FRÍO|SECO|FRESCO|PEDIDO|CLIENTE|HORARIO|ZONA|ENVIO|ATC|CAJAS|HIELERA|BOLSAS|Comentarios|Almacen|Switch|José|Jose|Tacamex)\b/i.test(s)) {
-        return true;
+        return false;
       }
-      if (/\b(VISTA HERMOSA|CUAAHTEMOC|CUAUHTEMOC|CUAJIMALPA|CHAPULTEPEC|TECAMACHALCO|POLANCO|HERRADURA|SANTA FE|BENITO JUAREZ|BENITO JUÁREZ|CONDESA|ROMA|SAN ANGEL|SAN ÁNGEL|SAN MIGUEL|COYOACAN|COYOACÁN|XOCO|MITIKAH|ALREDEDORES|GENERAL|ALVARO OBREGON|ÁLVARO OBREGÓN)\b/i.test(s)) {
-        return true;
+      if (/\b(VISTA HERMOSA|CUAAHTEMOC|CUAUHTEMOC|CUAJIMALPA|CHAPULTEPEC|TECAMACHALCO|POLANCO|HERRADURA|SANTA FE|BENITO JUAREZ|BENITO JUÁREZ|CONDESA|ROMA|SAN ANGEL|SAN ÁNGEL|SAN MIGUEL|COYOACAN|COYOACÁN|XOCO|MITIKAH|ALREDEDORES|GENERAL|ALVARO OBREGON|ÁLVARO OBREGÓN|C\.P\.Si)\b/i.test(s)) {
+        return false;
       }
-      return false;
+      if (SKU_ANY_REGEX.test(s)) return false;
+      return true;
     }
 
-    // Construye el catálogo oficial #DMN -> { num, cliente, ruta } desde las secciones HOJA DE RUTA y tabla final
-    function buildOfficialOrderLookup(lines) {
-      const lookup = new Map();
-      const allDmns = [];
+    // Extrae el nombre del cliente desde las tarjetas de pedido (#1 .. #19), nunca de tablas multi-columna cruzadas
+    function buildCardClientMap(lines) {
+      const clientByDmn = new Map();
+      let activeNum = "";
+      let activeRuta = "";
+      let candidateName = "";
+      let seenTelOrZone = false;
+      let inTableBlock = false;
 
       for (let i = 0; i < lines.length; i++) {
         const l = lines[i];
-        if (/\bagregar\s+al\s+pedido\b/i.test(l)) continue;
-        const dm = l.match(/#(DMN\d+)/i);
-        if (dm) {
-          const code = "#" + dm[1].toUpperCase();
-          if (!lookup.has(code)) {
-            lookup.set(code, { dmn: code, num: "", cliente: "", ruta: "" });
-            allDmns.push(code);
+
+        if (/^(ORDEN DE ABASTO|PROGRAMA DE ENTREGA POR RUTA|RECOLECCION POR RUTA|HOJA DE RUTA)\b/i.test(l) || /^Pedido\s*\|\s*Cliente/i.test(l)) {
+          inTableBlock = true;
+          activeNum = "";
+          candidateName = "";
+          seenTelOrZone = false;
+          continue;
+        }
+
+        const numMatch = extractOrderNumber(l);
+        if (numMatch) {
+          inTableBlock = false;
+          activeNum = numMatch;
+          candidateName = "";
+          seenTelOrZone = false;
+        }
+
+        const rutaMatch = l.match(/\bRUTA\s*([123])\b/i);
+        if (rutaMatch) {
+          activeRuta = rutaMatch[1];
+        }
+
+        const dmnMatch = l.match(/#(DMN\d+)/i);
+        if (dmnMatch && !inTableBlock) {
+          const dmn = "#" + dmnMatch[1].toUpperCase();
+          const isCommentRef = /\bagregar\s+al\s+pedido\b/i.test(l);
+          if (!isCommentRef) {
+            const inlineName = cleanClientLine(l.slice(0, dmnMatch.index));
+            const finalName = isValidClientName(inlineName) ? inlineName : candidateName;
+            if (!clientByDmn.has(dmn)) {
+              clientByDmn.set(dmn, {
+                num: activeNum,
+                ruta: activeRuta,
+                cliente: finalName || ""
+              });
+            } else {
+              const cur = clientByDmn.get(dmn);
+              if (activeNum && !cur.num) cur.num = activeNum;
+              if (activeRuta && !cur.ruta) cur.ruta = activeRuta;
+              if (finalName && !cur.cliente) cur.cliente = finalName;
+            }
+            activeNum = "";
+            candidateName = "";
+            seenTelOrZone = false;
+          }
+          continue;
+        }
+
+        if (inTableBlock || !activeNum || seenTelOrZone) continue;
+
+        if (/^(Tel[eé]fono:|C\.P\.|Alc\.|Alcaldía|\d{2}:\d{2}-\d{2}:\d{2})/i.test(l) || isAddressOrNoiseLine(l)) {
+          if (/^Tel[eé]fono:/i.test(l)) seenTelOrZone = true;
+          continue;
+        }
+
+        const cleaned = cleanClientLine(l);
+        if (isValidClientName(cleaned)) {
+          if (!candidateName) {
+            candidateName = cleaned;
+          } else if (candidateName.split(" ").length < 4 && cleaned.split(" ").length <= 3) {
+            candidateName = (candidateName + " " + cleaned).replace(/\s+/g, " ").trim();
           }
         }
       }
 
-      // Busca en las líneas de HOJA DE RUTA y tabla final los datos de cada #DMN
-      let currentRuta = "";
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
-        const rm = l.match(/\bRUTA\s*([123])\b/i);
-        if (rm) currentRuta = rm[1];
-
-        const dmMatch = l.match(/#(DMN\d+)/i);
-        if (!dmMatch || /\bagregar\s+al\s+pedido\b/i.test(l)) continue;
-
-        const dmn = "#" + dmMatch[1].toUpperCase();
-        const entry = lookup.get(dmn);
-        if (!entry) continue;
-        if (currentRuta && !entry.ruta) entry.ruta = currentRuta;
-
-        // En HOJA DE RUTA, la fila suele tener: #DMN72986 | Beatriz de la Vega | 5256... | ... | 1
-        const pipeParts = l.split("|").map(p => p.trim()).filter(Boolean);
-        if (pipeParts.length >= 2) {
-          const maybeName = sanitizeClientName(pipeParts[1]);
-          if (maybeName && !isNonClientFragment(maybeName) && (!entry.cliente || maybeName.length > entry.cliente.length)) {
-            entry.cliente = maybeName;
-          }
-          for (let pIdx = pipeParts.length - 1; pIdx >= 1; pIdx--) {
-            if (/^\d{1,2}$/.test(pipeParts[pIdx])) {
-              if (!entry.num) entry.num = pipeParts[pIdx];
-              break;
-            }
-          }
-        }
-
-        // Busca número de pedido aislado en líneas cercanas si aún falta
-        if (!entry.num) {
-          for (let j = i + 1; j <= Math.min(i + 8, lines.length - 1); j++) {
-            const nextL = lines[j].trim();
-            if (/#DMN\d+/i.test(nextL)) break;
-            const numOnly = nextL.match(/^(?:\|\s*)?(\d{1,2})(?:\s*\|)?$/);
-            if (numOnly) {
-              entry.num = numOnly[1];
-              break;
-            }
-          }
-        }
-      }
-
-      // Completa nombres faltantes o truncados buscando cerca de cada #DMN en las tarjetas de pedido
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
-        const dmMatch = l.match(/#(DMN\d+)/i);
-        if (!dmMatch || /\bagregar\s+al\s+pedido\b/i.test(l)) continue;
-        const dmn = "#" + dmMatch[1].toUpperCase();
-        const entry = lookup.get(dmn);
-        if (!entry) continue;
-
-        const beforeDm = sanitizeClientName(l.slice(0, dmMatch.index));
-        if (beforeDm && !isNonClientFragment(beforeDm) && (!entry.cliente || beforeDm.length > entry.cliente.length)) {
-          entry.cliente = beforeDm;
-        }
-
-        if (!entry.cliente) {
-          const collected = [];
-          for (let j = i - 1; j >= Math.max(0, i - 6); j--) {
-            const prevL = lines[j];
-            if (/#DMN\d+/i.test(prevL) || extractOrderNumber(prevL) || /\bRUTA\s*[123]\b/i.test(prevL)) break;
-            const cleaned = sanitizeClientName(prevL);
-            if (cleaned && !isNonClientFragment(cleaned)) {
-              collected.unshift(cleaned);
-            }
-          }
-          if (collected.length) {
-            entry.cliente = collected.join(" ").replace(/\s+/g, " ").trim();
-          }
-        }
-      }
-
-      return lookup;
+      return clientByDmn;
     }
 
     function parseOrdersFlexible(lines) {
-      const officialLookup = buildOfficialOrderLookup(lines);
+      const cardMap = buildCardClientMap(lines);
       const byKey = new Map();
       let currentKey = "";
       let pendingNum = "";
@@ -888,24 +871,24 @@
       let inIgnoredBlock = false;
 
       function ensureOrder(key, defaults = {}) {
-        const off = officialLookup.get(key) || {};
+        const card = cardMap.get(key) || {};
         if (!byKey.has(key)) {
           byKey.set(key, {
             key,
-            num: off.num || defaults.num || "",
+            num: card.num || defaults.num || "",
             dmn: defaults.dmn || (key.startsWith("#DMN") ? key : ""),
-            ruta: off.ruta || defaults.ruta || "",
-            cliente: off.cliente || "",
+            ruta: card.ruta || defaults.ruta || "",
+            cliente: card.cliente || "",
             items: []
           });
         } else {
           const o = byKey.get(key);
-          if (off.num && !o.num) o.num = off.num;
+          if (card.num && !o.num) o.num = card.num;
           if (defaults.num && !o.num) o.num = defaults.num;
           if (defaults.dmn && !o.dmn) o.dmn = defaults.dmn;
-          if (off.ruta && !o.ruta) o.ruta = off.ruta;
+          if (card.ruta && !o.ruta) o.ruta = card.ruta;
           if (defaults.ruta && !o.ruta) o.ruta = defaults.ruta;
-          if (off.cliente) o.cliente = off.cliente;
+          if (card.cliente && !o.cliente) o.cliente = card.cliente;
         }
         return byKey.get(key);
       }
@@ -1022,11 +1005,10 @@
     function render() {
       const q = norm(searchEl.value);
 
-      // Solo activa la alerta cuando 2 o más pedidos tienen el mismo nombre de cliente y distinto #DMN
       const clientDmnsMap = new Map();
       for (const o of orders) {
         const cn = norm(o.cliente);
-        if (!cn || isNonClientFragment(o.cliente)) continue;
+        if (!cn || !isValidClientName(o.cliente)) continue;
         if (!clientDmnsMap.has(cn)) clientDmnsMap.set(cn, new Set());
         clientDmnsMap.get(cn).add(o.dmn || o.key);
       }
@@ -1043,7 +1025,7 @@
             return hay.includes(q);
           });
           const cn = norm(o.cliente);
-          const sameClientDifferentDmn = !!(cn && !isNonClientFragment(o.cliente) && clientDmnsMap.has(cn) && clientDmnsMap.get(cn).size > 1);
+          const sameClientDifferentDmn = !!(cn && isValidClientName(o.cliente) && clientDmnsMap.has(cn) && clientDmnsMap.get(cn).size > 1);
           return { ...o, visibleItems: matchingItems, sameClientDifferentDmn };
         })
         .filter(o => o.visibleItems.length > 0);
