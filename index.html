@@ -627,37 +627,10 @@
     function isAddressOrNoiseLine(line) {
       const s = String(line || "").trim();
       if (!s || s.length < 3) return true;
-      if (/\b(blvd|bulevar|calle|av\.?|avenida|privada|cerrada|torre|piso|depto|departamento|col\.?|colonia|c\.p\.|cp|residence|residencial|sitton|bosque real|huixquilucan|lomas del jazmin|tel[eé]fono|entrega|recolecci[oó]n)\b/i.test(s)) {
+      if (/\b(blvd|bulevar|calle|av\.?|avenida|privada|cerrada|torre|piso|depto|departamento|col\.?|colonia|c\.p\.|cp|residence|residencial|sitton|bosque real|huixquilucan|lomas del jazmin|tel[eé]fono|entrega|recolecci[oó]n|agregar\s+al\s+pedido|dejar\s+en|por\s+favor|timbrar|whatsapp)\b/i.test(s)) {
         return true;
       }
       return false;
-    }
-
-    function isZoneOrScheduleLine(line) {
-      const s = String(line || "").replace(/\|/g, " ").trim();
-      if (!s) return true;
-      if (/^(RUTA\s*[123]|Tel[eé]fono:|C\.P\.|Alc\.|Alcaldía|Polanco|Cuajimalpa|Condesa|Roma|San Miguel|San Ángel|Coyoacán|Santa Fe|La Herradura|Lomas de Chapultepec|Tecamachalco|Xoco|Benito Juárez|Álvaro Obregón)/i.test(s)) {
-        return true;
-      }
-      if (/\b(N|S|E|O|NO|NE|SE|SO)\s*$/i.test(s) && s.length <= 28) return true;
-      if (/\b(y alrededores|general)\b/i.test(s)) return true;
-      if (/^\d{2}:\d{2}-\d{2}:\d{2}/.test(s) || /^\d{1,2}\/\d{1,2}\/\d{4}/.test(s)) return true;
-      return false;
-    }
-
-    function cleanCandidateClientName(line) {
-      let s = String(line || "")
-        .replace(/#DMN\d+/gi, " ")
-        .replace(/\bRUTA\s*[123]\b/gi, " ")
-        .replace(/\|/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (!s || s.length < 3 || s.length > 55) return "";
-      if (s.includes("#") || /\d{4,}/.test(s)) return "";
-      if (isAddressOrNoiseLine(s) || isZoneOrScheduleLine(s)) return "";
-      if (/\b(CONGELADO|FRIO|FRÍO|SECO|FRESCO)\b/i.test(s)) return "";
-      if (SKU_ANY_REGEX.test(s)) return "";
-      return s;
     }
 
     function cleanArea(rawArea) {
@@ -783,50 +756,156 @@
       return "";
     }
 
+    function sanitizeClientName(raw) {
+      let s = String(raw || "")
+        .replace(/#DMN\d+/gi, " ")
+        .replace(/\bRUTA\s*[123]\b/gi, " ")
+        .replace(/\b(Almacen|José|Jose|Switch|Tacamex\s*1)\b/gi, " ")
+        .replace(/\b\d{2}:\d{2}-\d{2}:\d{2}\b/g, " ")
+        .replace(/\b\d{1,2}\/\d{1,2}\/\d{4}\b/g, " ")
+        .replace(/\|/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      // Separa camelCase pegado como "MariaEugenia" -> "Maria Eugenia"
+      s = s.replace(/([a-záéíóúñ])([A-ZÁÉÍÓÚÑ])/g, "$1 $2").replace(/\s+/g, " ").trim();
+      return s;
+    }
+
+    function isNonClientFragment(s) {
+      if (!s || s.length < 3 || s.length > 60) return true;
+      if (/\d/.test(s)) return true;
+      if (isAddressOrNoiseLine(s)) return true;
+      if (/^(RUTA|Tel[eé]fono|C\.P\.|CONGELADO|FRIO|FRÍO|SECO|FRESCO|PEDIDO|CLIENTE|HORARIO|ZONA|ENVIO|ATC|CAJAS|HIELERA|BOLSAS|Comentarios|Almacen|Switch|José|Jose|Tacamex)\b/i.test(s)) {
+        return true;
+      }
+      if (/\b(VISTA HERMOSA|CUAAHTEMOC|CUAUHTEMOC|CUAJIMALPA|CHAPULTEPEC|TECAMACHALCO|POLANCO|HERRADURA|SANTA FE|BENITO JUAREZ|BENITO JUÁREZ|CONDESA|ROMA|SAN ANGEL|SAN ÁNGEL|SAN MIGUEL|COYOACAN|COYOACÁN|XOCO|MITIKAH|ALREDEDORES|GENERAL|ALVARO OBREGON|ÁLVARO OBREGÓN)\b/i.test(s)) {
+        return true;
+      }
+      return false;
+    }
+
+    // Construye el catálogo oficial #DMN -> { num, cliente, ruta } desde las secciones HOJA DE RUTA y tabla final
+    function buildOfficialOrderLookup(lines) {
+      const lookup = new Map();
+      const allDmns = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        if (/\bagregar\s+al\s+pedido\b/i.test(l)) continue;
+        const dm = l.match(/#(DMN\d+)/i);
+        if (dm) {
+          const code = "#" + dm[1].toUpperCase();
+          if (!lookup.has(code)) {
+            lookup.set(code, { dmn: code, num: "", cliente: "", ruta: "" });
+            allDmns.push(code);
+          }
+        }
+      }
+
+      // Busca en las líneas de HOJA DE RUTA y tabla final los datos de cada #DMN
+      let currentRuta = "";
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        const rm = l.match(/\bRUTA\s*([123])\b/i);
+        if (rm) currentRuta = rm[1];
+
+        const dmMatch = l.match(/#(DMN\d+)/i);
+        if (!dmMatch || /\bagregar\s+al\s+pedido\b/i.test(l)) continue;
+
+        const dmn = "#" + dmMatch[1].toUpperCase();
+        const entry = lookup.get(dmn);
+        if (!entry) continue;
+        if (currentRuta && !entry.ruta) entry.ruta = currentRuta;
+
+        // En HOJA DE RUTA, la fila suele tener: #DMN72986 | Beatriz de la Vega | 5256... | ... | 1
+        const pipeParts = l.split("|").map(p => p.trim()).filter(Boolean);
+        if (pipeParts.length >= 2) {
+          const maybeName = sanitizeClientName(pipeParts[1]);
+          if (maybeName && !isNonClientFragment(maybeName) && (!entry.cliente || maybeName.length > entry.cliente.length)) {
+            entry.cliente = maybeName;
+          }
+          for (let pIdx = pipeParts.length - 1; pIdx >= 1; pIdx--) {
+            if (/^\d{1,2}$/.test(pipeParts[pIdx])) {
+              if (!entry.num) entry.num = pipeParts[pIdx];
+              break;
+            }
+          }
+        }
+
+        // Busca número de pedido aislado en líneas cercanas si aún falta
+        if (!entry.num) {
+          for (let j = i + 1; j <= Math.min(i + 8, lines.length - 1); j++) {
+            const nextL = lines[j].trim();
+            if (/#DMN\d+/i.test(nextL)) break;
+            const numOnly = nextL.match(/^(?:\|\s*)?(\d{1,2})(?:\s*\|)?$/);
+            if (numOnly) {
+              entry.num = numOnly[1];
+              break;
+            }
+          }
+        }
+      }
+
+      // Completa nombres faltantes o truncados buscando cerca de cada #DMN en las tarjetas de pedido
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        const dmMatch = l.match(/#(DMN\d+)/i);
+        if (!dmMatch || /\bagregar\s+al\s+pedido\b/i.test(l)) continue;
+        const dmn = "#" + dmMatch[1].toUpperCase();
+        const entry = lookup.get(dmn);
+        if (!entry) continue;
+
+        const beforeDm = sanitizeClientName(l.slice(0, dmMatch.index));
+        if (beforeDm && !isNonClientFragment(beforeDm) && (!entry.cliente || beforeDm.length > entry.cliente.length)) {
+          entry.cliente = beforeDm;
+        }
+
+        if (!entry.cliente) {
+          const collected = [];
+          for (let j = i - 1; j >= Math.max(0, i - 6); j--) {
+            const prevL = lines[j];
+            if (/#DMN\d+/i.test(prevL) || extractOrderNumber(prevL) || /\bRUTA\s*[123]\b/i.test(prevL)) break;
+            const cleaned = sanitizeClientName(prevL);
+            if (cleaned && !isNonClientFragment(cleaned)) {
+              collected.unshift(cleaned);
+            }
+          }
+          if (collected.length) {
+            entry.cliente = collected.join(" ").replace(/\s+/g, " ").trim();
+          }
+        }
+      }
+
+      return lookup;
+    }
+
     function parseOrdersFlexible(lines) {
+      const officialLookup = buildOfficialOrderLookup(lines);
       const byKey = new Map();
       let currentKey = "";
       let pendingNum = "";
       let pendingRuta = "";
-      let pendingCliente = "";
       let inIgnoredBlock = false;
 
-      // Mapea #DMN -> #pedido desde las secciones tabulares
-      const numByDmn = new Map();
-      let scanDmn = "";
-      for (const l of lines) {
-        if (/\bagregar\s+al\s+pedido\b/i.test(l)) continue;
-        const dm = l.match(/#(DMN\d+)/i);
-        if (dm) {
-          scanDmn = "#" + dm[1].toUpperCase();
-        }
-        const standaloneNum = l.match(/^(\d{1,3})$/);
-        if (scanDmn && standaloneNum && !numByDmn.has(scanDmn)) {
-          numByDmn.set(scanDmn, standaloneNum[1]);
-          scanDmn = "";
-        }
-      }
-
       function ensureOrder(key, defaults = {}) {
-        const mappedNum = numByDmn.get(key) || "";
+        const off = officialLookup.get(key) || {};
         if (!byKey.has(key)) {
           byKey.set(key, {
             key,
-            num: defaults.num || mappedNum || "",
+            num: off.num || defaults.num || "",
             dmn: defaults.dmn || (key.startsWith("#DMN") ? key : ""),
-            ruta: defaults.ruta || "",
-            cliente: defaults.cliente || "",
+            ruta: off.ruta || defaults.ruta || "",
+            cliente: off.cliente || "",
             items: []
           });
         } else {
           const o = byKey.get(key);
+          if (off.num && !o.num) o.num = off.num;
           if (defaults.num && !o.num) o.num = defaults.num;
-          if (mappedNum && !o.num) o.num = mappedNum;
           if (defaults.dmn && !o.dmn) o.dmn = defaults.dmn;
+          if (off.ruta && !o.ruta) o.ruta = off.ruta;
           if (defaults.ruta && !o.ruta) o.ruta = defaults.ruta;
-          if (defaults.cliente && (!o.cliente || isZoneOrScheduleLine(o.cliente))) {
-            o.cliente = defaults.cliente;
-          }
+          if (off.cliente) o.cliente = off.cliente;
         }
         return byKey.get(key);
       }
@@ -837,14 +916,12 @@
         if (/^(ORDEN DE ABASTO|PROGRAMA DE ENTREGA POR RUTA|RECOLECCION POR RUTA|HOJA DE RUTA)\b/i.test(line)) {
           inIgnoredBlock = true;
           currentKey = "";
-          pendingCliente = "";
           continue;
         }
 
         const foundNum = extractOrderNumber(line);
         if (foundNum) {
           pendingNum = foundNum;
-          pendingCliente = "";
           if (currentKey && byKey.has(currentKey)) {
             const cur = byKey.get(currentKey);
             if (!cur.num) {
@@ -864,16 +941,6 @@
           }
         }
 
-        // Intenta extraer nombre del cliente antes de que la línea se consuma por #DMN o zona
-        const candName = cleanCandidateClientName(line);
-        if (candName) {
-          if (currentKey && byKey.has(currentKey) && byKey.get(currentKey).items.length === 0 && (!byKey.get(currentKey).cliente || isZoneOrScheduleLine(byKey.get(currentKey).cliente))) {
-            byKey.get(currentKey).cliente = candName;
-          } else if (!pendingCliente) {
-            pendingCliente = candName;
-          }
-        }
-
         const dmnMatch = line.match(/#(DMN\d+)/i);
         if (dmnMatch) {
           const dmn = "#" + dmnMatch[1].toUpperCase();
@@ -884,11 +951,9 @@
             ensureOrder(dmn, {
               num: pendingNum,
               dmn,
-              ruta: pendingRuta,
-              cliente: pendingCliente || candName
+              ruta: pendingRuta
             });
             pendingNum = "";
-            pendingCliente = "";
           } else {
             ensureOrder(dmn, { ruta: pendingRuta });
           }
@@ -923,8 +988,7 @@
             }
             const target = ensureOrder(currentKey, {
               num: pendingNum,
-              ruta: pendingRuta,
-              cliente: pendingCliente
+              ruta: pendingRuta
             });
             target.items.push({
               area: area || "SECO",
@@ -958,11 +1022,11 @@
     function render() {
       const q = norm(searchEl.value);
 
-      // Solo activa la alerta si el mismo nombre de cliente aparece en 2 o más pedidos con distinto #DMN
+      // Solo activa la alerta cuando 2 o más pedidos tienen el mismo nombre de cliente y distinto #DMN
       const clientDmnsMap = new Map();
       for (const o of orders) {
         const cn = norm(o.cliente);
-        if (!cn) continue;
+        if (!cn || isNonClientFragment(o.cliente)) continue;
         if (!clientDmnsMap.has(cn)) clientDmnsMap.set(cn, new Set());
         clientDmnsMap.get(cn).add(o.dmn || o.key);
       }
@@ -979,7 +1043,7 @@
             return hay.includes(q);
           });
           const cn = norm(o.cliente);
-          const sameClientDifferentDmn = !!(cn && clientDmnsMap.has(cn) && clientDmnsMap.get(cn).size > 1);
+          const sameClientDifferentDmn = !!(cn && !isNonClientFragment(o.cliente) && clientDmnsMap.has(cn) && clientDmnsMap.get(cn).size > 1);
           return { ...o, visibleItems: matchingItems, sameClientDifferentDmn };
         })
         .filter(o => o.visibleItems.length > 0);
